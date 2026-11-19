@@ -112,6 +112,7 @@ define([], function () {
     GanttSettings_CriticalPathHighlight: 'Critical path highlight',
     GanttSettings_ProgressPercentOnBars: 'Progress % on bars',
     GanttSettings_AssigneeNameOnBars: 'Assignee name on bars',
+    GanttSettings_BaselineOnBars: 'Baseline on bars',
     GanttSettings_HealthStatusBadges: 'Health status badges',
 
     // ── List view ──

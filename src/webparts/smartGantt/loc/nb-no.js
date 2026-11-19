@@ -112,6 +112,7 @@ define([], function () {
     GanttSettings_CriticalPathHighlight: 'Fremhev kritisk sti',
     GanttSettings_ProgressPercentOnBars: 'Fremdrift i % på stolpene',
     GanttSettings_AssigneeNameOnBars: 'Navn på ansvarlig på stolpene',
+    GanttSettings_BaselineOnBars: 'Baseline on bars',
     GanttSettings_HealthStatusBadges: 'Merker for helsetilstand',
 
     // ── List view ──

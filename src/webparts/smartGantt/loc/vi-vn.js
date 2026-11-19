@@ -112,6 +112,7 @@ define([], function () {
     GanttSettings_CriticalPathHighlight: 'Tô sáng đường găng',
     GanttSettings_ProgressPercentOnBars: 'Phần trăm tiến độ trên thanh',
     GanttSettings_AssigneeNameOnBars: 'Tên người được giao trên thanh',
+    GanttSettings_BaselineOnBars: 'Baseline on bars',
     GanttSettings_HealthStatusBadges: 'Huy hiệu tình trạng',
 
     // ── List view ──

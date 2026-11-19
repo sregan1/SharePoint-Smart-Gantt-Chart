@@ -112,6 +112,7 @@ define([], function () {
     GanttSettings_CriticalPathHighlight: '關鍵路徑醒目提示',
     GanttSettings_ProgressPercentOnBars: '在長條圖上顯示進度百分比',
     GanttSettings_AssigneeNameOnBars: '在長條圖上顯示負責人姓名',
+    GanttSettings_BaselineOnBars: 'Baseline on bars',
     GanttSettings_HealthStatusBadges: '健康狀態徽章',
 
     // ── List view ──

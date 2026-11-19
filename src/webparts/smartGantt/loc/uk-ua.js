@@ -112,6 +112,7 @@ define([], function () {
     GanttSettings_CriticalPathHighlight: 'Виділення критичного шляху',
     GanttSettings_ProgressPercentOnBars: 'Відсоток виконання на смугах',
     GanttSettings_AssigneeNameOnBars: 'Ім\'я виконавця на смугах',
+    GanttSettings_BaselineOnBars: 'Baseline on bars',
     GanttSettings_HealthStatusBadges: 'Значки стану виконання',
 
     // ── List view ──

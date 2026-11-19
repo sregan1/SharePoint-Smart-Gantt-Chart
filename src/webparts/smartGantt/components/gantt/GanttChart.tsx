@@ -1078,8 +1078,8 @@ export const GanttChart: React.FC<IGanttChartProps> = ({
       const x = dateToX(sDate);
       const width = Math.max(MIN_BAR_WIDTH, (differenceInCalendarDays(eDate, sDate) + 1) * dayWidth);
 
-      const bs = parseDateOnly(task.baselineStart);
-      const be = parseDateOnly(task.baselineDue);
+      const bs = settings.showBaseline ? parseDateOnly(task.baselineStart) : null;
+      const be = settings.showBaseline ? parseDateOnly(task.baselineDue) : null;
 
       out.push(
         <GanttBar

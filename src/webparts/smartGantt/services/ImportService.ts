@@ -4,7 +4,7 @@ import { ITask, IDependencyLink, TaskStatus, TaskPriority, TASK_STATUS_OPTIONS, 
 import { SharePointService } from './SharePointService';
 import { toDateOnly } from '../utils/dateUtils';
 import { parseDependencyToken, splitNamedLink } from '../utils/dependencyUtils';
-import { withRetry, runLimited } from '../utils/retryUtils';
+import { withRetry, runLimited, getErrorStatus } from '../utils/retryUtils';
 import * as strings from 'SmartGanttWebPartStrings';
 import { formatString } from '../components/localeUtils';
 
@@ -426,7 +426,11 @@ export async function fetchPlannerPlans(context: WebPartContext): Promise<IPlann
       graph,
       () => graph.api('/me/memberOf/microsoft.graph.group').select('id,displayName,groupTypes').top(50).get()
     );
-  } catch {
+  } catch (e) {
+    // A missing/unapproved Graph permission must surface so the panel shows its
+    // "ask an admin to approve permissions" hint instead of an empty plan list.
+    const status = getErrorStatus(e);
+    if (status === 401 || status === 403) throw e;
     return [];
   }
 

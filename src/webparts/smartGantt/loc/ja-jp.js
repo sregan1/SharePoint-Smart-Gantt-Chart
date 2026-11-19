@@ -112,6 +112,7 @@ define([], function () {
     GanttSettings_CriticalPathHighlight: 'クリティカルパスの強調表示',
     GanttSettings_ProgressPercentOnBars: 'バーに進捗率を表示',
     GanttSettings_AssigneeNameOnBars: 'バーに担当者名を表示',
+    GanttSettings_BaselineOnBars: 'Baseline on bars',
     GanttSettings_HealthStatusBadges: '健全性ステータスバッジ',
 
     // ── List view ──

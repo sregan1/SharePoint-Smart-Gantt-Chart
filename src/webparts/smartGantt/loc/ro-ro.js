@@ -112,6 +112,7 @@ define([], function () {
     GanttSettings_CriticalPathHighlight: 'Evidențierea traseului critic',
     GanttSettings_ProgressPercentOnBars: '% de progres pe bare',
     GanttSettings_AssigneeNameOnBars: 'Numele responsabilului pe bare',
+    GanttSettings_BaselineOnBars: 'Baseline on bars',
     GanttSettings_HealthStatusBadges: 'Insigne de stare a sănătății',
 
     // ── List view ──

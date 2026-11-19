@@ -112,6 +112,7 @@ define([], function () {
     GanttSettings_CriticalPathHighlight: 'Sorotan jalur kritis',
     GanttSettings_ProgressPercentOnBars: 'Persentase progres pada batang',
     GanttSettings_AssigneeNameOnBars: 'Nama penerima tugas pada batang',
+    GanttSettings_BaselineOnBars: 'Baseline on bars',
     GanttSettings_HealthStatusBadges: 'Lencana status kesehatan',
 
     // ── List view ──

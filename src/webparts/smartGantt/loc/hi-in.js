@@ -112,6 +112,7 @@ define([], function () {
     GanttSettings_CriticalPathHighlight: 'महत्वपूर्ण पथ हाइलाइट',
     GanttSettings_ProgressPercentOnBars: 'बार पर प्रगति %',
     GanttSettings_AssigneeNameOnBars: 'बार पर नियुक्त व्यक्ति का नाम',
+    GanttSettings_BaselineOnBars: 'Baseline on bars',
     GanttSettings_HealthStatusBadges: 'स्वास्थ्य स्थिति बैज',
 
     // ── List view ──

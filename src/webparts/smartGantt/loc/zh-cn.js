@@ -112,6 +112,7 @@ define([], function () {
     GanttSettings_CriticalPathHighlight: '关键路径高亮',
     GanttSettings_ProgressPercentOnBars: '在条形图上显示进度百分比',
     GanttSettings_AssigneeNameOnBars: '在条形图上显示负责人姓名',
+    GanttSettings_BaselineOnBars: 'Baseline on bars',
     GanttSettings_HealthStatusBadges: '健康状况徽章',
 
     // ── List view ──

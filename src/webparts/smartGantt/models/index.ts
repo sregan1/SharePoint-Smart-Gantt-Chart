@@ -177,6 +177,7 @@ export interface IGanttDisplaySettings {
   dependenciesOnHover: boolean;
   showProgressText: boolean;
   showAssignee: boolean;
+  showBaseline: boolean;
   showHealthBadges: boolean;
   showCriticalPath: boolean;
 }
@@ -193,6 +194,7 @@ export const DEFAULT_GANTT_SETTINGS: IGanttDisplaySettings = {
   dependenciesOnHover: true,
   showProgressText: true,
   showAssignee: false,
+  showBaseline: true,
   showHealthBadges: true,
   showCriticalPath: false,
 };

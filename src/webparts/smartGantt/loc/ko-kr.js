@@ -112,6 +112,7 @@ define([], function () {
     GanttSettings_CriticalPathHighlight: 'critical path 강조 표시',
     GanttSettings_ProgressPercentOnBars: '막대에 진행률 % 표시',
     GanttSettings_AssigneeNameOnBars: '막대에 담당자 이름 표시',
+    GanttSettings_BaselineOnBars: 'Baseline on bars',
     GanttSettings_HealthStatusBadges: '상태 지표 배지',
 
     // ── List view ──

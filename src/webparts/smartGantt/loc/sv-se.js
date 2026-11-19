@@ -112,6 +112,7 @@ define([], function () {
     GanttSettings_CriticalPathHighlight: 'Markering av kritisk linje',
     GanttSettings_ProgressPercentOnBars: 'Procentandel klart på staplar',
     GanttSettings_AssigneeNameOnBars: 'Ansvarigs namn på staplar',
+    GanttSettings_BaselineOnBars: 'Baseline on bars',
     GanttSettings_HealthStatusBadges: 'Hälsostatusmärken',
 
     // ── List view ──

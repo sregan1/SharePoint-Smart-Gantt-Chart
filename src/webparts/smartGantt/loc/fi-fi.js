@@ -112,6 +112,7 @@ define([], function () {
     GanttSettings_CriticalPathHighlight: 'Kriittisen polun korostus',
     GanttSettings_ProgressPercentOnBars: 'Edistymisprosentti palkeissa',
     GanttSettings_AssigneeNameOnBars: 'Vastuuhenkilön nimi palkeissa',
+    GanttSettings_BaselineOnBars: 'Baseline on bars',
     GanttSettings_HealthStatusBadges: 'Tilamerkinnät (health)',
 
     // ── List view ──

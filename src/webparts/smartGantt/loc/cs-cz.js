@@ -112,6 +112,7 @@ define([], function () {
     GanttSettings_CriticalPathHighlight: 'Zvýraznění kritické cesty',
     GanttSettings_ProgressPercentOnBars: 'Procento postupu na pruzích',
     GanttSettings_AssigneeNameOnBars: 'Jméno řešitele na pruzích',
+    GanttSettings_BaselineOnBars: 'Baseline on bars',
     GanttSettings_HealthStatusBadges: 'Odznaky stavu zdraví',
 
     // ── List view ──

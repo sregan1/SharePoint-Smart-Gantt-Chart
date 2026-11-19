@@ -112,6 +112,7 @@ define([], function () {
     GanttSettings_CriticalPathHighlight: 'ไฮไลต์เส้นทางวิกฤต',
     GanttSettings_ProgressPercentOnBars: 'แสดง % ความคืบหน้าบนแท่ง',
     GanttSettings_AssigneeNameOnBars: 'แสดงชื่อผู้รับผิดชอบบนแท่ง',
+    GanttSettings_BaselineOnBars: 'Baseline on bars',
     GanttSettings_HealthStatusBadges: 'ป้ายสถานะความคืบหน้า',
 
     // ── List view ──

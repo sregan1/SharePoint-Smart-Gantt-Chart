@@ -112,6 +112,7 @@ define([], function () {
     GanttSettings_CriticalPathHighlight: 'Kritik yol vurgusu',
     GanttSettings_ProgressPercentOnBars: 'Çubuklarda ilerleme yüzdesi',
     GanttSettings_AssigneeNameOnBars: 'Çubuklarda atanan kişi adı',
+    GanttSettings_BaselineOnBars: 'Baseline on bars',
     GanttSettings_HealthStatusBadges: 'Sağlık durumu rozetleri',
 
     // ── List view ──

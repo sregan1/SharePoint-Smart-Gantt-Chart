@@ -111,6 +111,7 @@ declare interface ISmartGanttWebPartStrings {
   GanttSettings_CriticalPathHighlight: string;
   GanttSettings_ProgressPercentOnBars: string;
   GanttSettings_AssigneeNameOnBars: string;
+  GanttSettings_BaselineOnBars: string;
   GanttSettings_HealthStatusBadges: string;
 
   // ── List view ──

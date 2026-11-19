@@ -195,6 +195,7 @@ export const GanttSettings: React.FC<IGanttSettingsProps> = ({
             ['showCriticalPath', strings.GanttSettings_CriticalPathHighlight],
             ['showProgressText', strings.GanttSettings_ProgressPercentOnBars],
             ['showAssignee',     strings.GanttSettings_AssigneeNameOnBars],
+            ['showBaseline',     strings.GanttSettings_BaselineOnBars],
             ['showHealthBadges', strings.GanttSettings_HealthStatusBadges],
           ] as const).map(([key, label]) => (
             <div key={key} className={styles.toggleRow}>

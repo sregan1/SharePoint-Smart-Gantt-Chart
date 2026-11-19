@@ -112,6 +112,7 @@ define([], function () {
     GanttSettings_CriticalPathHighlight: 'Destaque do caminho crítico',
     GanttSettings_ProgressPercentOnBars: '% de progresso nas barras',
     GanttSettings_AssigneeNameOnBars: 'Nome do responsável nas barras',
+    GanttSettings_BaselineOnBars: 'Baseline on bars',
     GanttSettings_HealthStatusBadges: 'Selos de status de saúde',
 
     // ── List view ──

@@ -112,6 +112,7 @@ define([], function () {
     GanttSettings_CriticalPathHighlight: 'Kritikus út kiemelése',
     GanttSettings_ProgressPercentOnBars: 'Előrehaladás % a sávokon',
     GanttSettings_AssigneeNameOnBars: 'Felelős neve a sávokon',
+    GanttSettings_BaselineOnBars: 'Baseline on bars',
     GanttSettings_HealthStatusBadges: 'Állapotjelző jelvények',
 
     // ── List view ──

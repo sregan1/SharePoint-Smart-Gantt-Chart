@@ -112,6 +112,7 @@ define([], function () {
     GanttSettings_CriticalPathHighlight: 'Kritiek pad markeren',
     GanttSettings_ProgressPercentOnBars: 'Voortgang % op balken',
     GanttSettings_AssigneeNameOnBars: 'Naam van toegewezene op balken',
+    GanttSettings_BaselineOnBars: 'Baseline on bars',
     GanttSettings_HealthStatusBadges: 'Badges voor gezondheidsstatus',
 
     // ── List view ──

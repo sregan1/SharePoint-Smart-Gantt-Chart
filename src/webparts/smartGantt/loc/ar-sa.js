@@ -112,6 +112,7 @@ define([], function () {
     GanttSettings_CriticalPathHighlight: 'تمييز المسار الحرج',
     GanttSettings_ProgressPercentOnBars: 'نسبة التقدم على الأشرطة',
     GanttSettings_AssigneeNameOnBars: 'اسم المسؤول على الأشرطة',
+    GanttSettings_BaselineOnBars: 'Baseline on bars',
     GanttSettings_HealthStatusBadges: 'شارات الحالة الصحية',
 
     // ── List view ──

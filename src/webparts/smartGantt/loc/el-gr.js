@@ -112,6 +112,7 @@ define([], function () {
     GanttSettings_CriticalPathHighlight: 'Επισήμανση κρίσιμης διαδρομής',
     GanttSettings_ProgressPercentOnBars: '% Προόδου στις γραμμές',
     GanttSettings_AssigneeNameOnBars: 'Όνομα αναδόχου στις γραμμές',
+    GanttSettings_BaselineOnBars: 'Baseline on bars',
     GanttSettings_HealthStatusBadges: 'Σήματα κατάστασης υγείας',
 
     // ── List view ──

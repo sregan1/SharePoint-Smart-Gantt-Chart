@@ -6,7 +6,7 @@ import {
   STATUS_COLORS, STATUS_LIGHT_COLORS, PRIORITY_COLORS,
 } from '../../models';
 import { computeTaskHealth } from '../../utils/healthUtils';
-import { formatDateOnly } from '../../utils/dateUtils';
+import { formatDisplayDayMonth } from '../../utils/dateUtils';
 import { isOverdue, initials, stringToColor, getStatusLabel, getPriorityLabel } from '../../utils/taskDisplayUtils';
 import { HealthBadge } from '../common/HealthBadge';
 import { readStored, writeStored } from '../common/storage';
@@ -204,8 +204,8 @@ export const KanbanView: React.FC<IKanbanViewProps> = ({
 
   const renderCard = (task: ITask, colColor: string): React.ReactNode => {
     const overdue = isOverdue(task);
-    const dueStr = formatDateOnly(task.dueDate, 'MMM d', '');
-    const startStr = formatDateOnly(task.startDate, 'MMM d', '');
+    const dueStr = formatDisplayDayMonth(task.dueDate, '');
+    const startStr = formatDisplayDayMonth(task.startDate, '');
 
     return (
       <div

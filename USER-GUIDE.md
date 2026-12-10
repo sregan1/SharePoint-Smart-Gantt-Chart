@@ -1,4 +1,4 @@
-# Smart Gantt Chart — User Guide · v1.6.1
+# Smart Gantt Chart — User Guide · v1.7.0
 
 ---
 
@@ -465,20 +465,36 @@ Each project appears as a card showing:
 
 Click any card to open that project in the **Gantt view**.
 
+### Timeline layout
+
+![Portfolio timeline](docs/screenshots/screenshot-portfolio-timeline.png)
+
+Use the **Cards / Timeline** toggle in the Portfolio header to switch to a single chart with every project on one shared date axis — useful for spotting overlaps, gaps, and what is coming up across the whole portfolio. Your choice is remembered.
+
+- **One row per project.** The bar runs from the project's earliest task start to its latest due date. The filled part is the overall progress, and the row shows the project's health badge. A purple line (with a **Today** flag on the axis) marks today.
+- **Milestones.** Each milestone task appears as a diamond on its project's row, at its due date. A hollow diamond is an open milestone, a filled one is complete, and a solid red one with a "!" is open and past due. Milestones that fall on the same day share one diamond with a count. Hover or focus a diamond (Tab key) for its title and date; press Enter to open it. Canceled milestones are not shown.
+- **Planned dates.** When the project's own start and due dates differ from where its tasks actually fall, a dashed outline shows the planned span behind the bar, so slippage is easy to see.
+- **Zoom.** **Fit** squeezes the whole range into the available width; **Months** and **Quarters** give a wider chart that scrolls sideways. **Today** scrolls back to the current date (it is dimmed, with the reason in its tooltip, when today is outside the chart). Months zoom adds weekly tick marks.
+- **Group.** Group rows by **Status**, **Health**, or **Manager**, and collapse or expand each group with its header, or use **Collapse all** / **Expand all**. Each header shows the date span of its projects.
+- **Open a project.** Click a row to open that project's Gantt chart. Click a milestone diamond to open the Gantt scrolled to that milestone's date.
+
+Projects with no dates show *No dates*, and projects whose stats could not be loaded show *Stats unavailable* instead of a bar. The **PowerPoint** portfolio export includes the timeline on its own slides.
+
 ### Sorting and Refreshing
 
-Use the sort buttons in the Portfolio header to order cards by:
+Use the **Sort** dropdown in the Portfolio header to order projects by:
 
 - **A–Z** — alphabetical by project name
 - **Health** — worst health first (Overdue → At Risk → On Track → Done)
 - **Status** — lifecycle order (Planning, Active, On Hold, Completed, Canceled)
 - **% Done** — highest completion first
+- **Start date** — earliest start first (projects without dates last)
 
 Your chosen sort order is remembered.
 
-### Searching and hiding
+### Searching, filtering, and hiding
 
-Use the **Search projects…** box to find a project by name, and the **Hide completed / canceled** toggle to hide finished projects. The header shows how many projects match (e.g. *3 of 12 Projects*), and **Clear filters** resets both.
+Use the **Search projects…** box to find a project by name, the **Hide completed / canceled** toggle to hide finished projects, and the health drop-down to show only one health (or **Needs attention**, which means At Risk plus Overdue). The header shows how many projects match (e.g. *3 of 12 Projects*), and **Clear filters** resets them all. These apply to both the cards and the timeline.
 
 Click **↻ Refresh** to reload stats for all projects. Stats are also refreshed automatically after any task or project is created, edited, or deleted.
 
@@ -580,6 +596,9 @@ Site owners and page editors can set these in the web part's property pane while
 |---|---|
 | **Default view** | The view shown first: Gantt, List, Kanban, Dashboard, or Portfolio. A viewer's own remembered choice or a shared link takes priority |
 | **Default zoom** | The Gantt zoom shown first: Day, Week, Month, or Quarter |
+| **Default Portfolio layout** | Whether the Portfolio opens as Cards or the Timeline. A viewer's own choice (the Cards / Timeline toggle) takes priority once they pick one |
+| **Default color coding, header color and bar style** | The starting Gantt display options (the same ones viewers can change in the ⚙ Options panel). A viewer's own changes take priority |
+| **Date format** | How dates are written everywhere — views, tooltips, panels and exports: *Jan 5, 2026* (default), *5 Jan 2026*, *01/05/2026*, *05/01/2026*, *2026-01-05*, or *Match page language* (uses your site's language and regional conventions). Axis month names stay as they are |
 | **Working calendar** | Toggle each weekday as a working day (Monday–Friday by default) and list holidays, one `yyyy-MM-dd` date per line (for example `2026-12-25`). Keyboard moves, dependency lag, and auto-shifted dependents skip non-working days |
 
 ---
@@ -612,7 +631,7 @@ Choose **🖨 Print / Save as PDF** to open the print dialog for the Gantt chart
 
 ### Portfolio exports
 
-In Portfolio view, the ⋯ menu exports the whole portfolio as Excel, CSV (`Portfolio Summary.csv`), or PowerPoint. The Excel file includes its header row even when there are no projects, and the PowerPoint table continues onto additional slides when there are many projects. Colors are validated on export so a malformed color can't break the file.
+In Portfolio view, the ⋯ menu exports the whole portfolio as Excel, CSV (`Portfolio Summary.csv`), or PowerPoint. **Export as Image (PNG)** and **Print / Save as PDF** produce a picture of the portfolio timeline (whichever layout is showing), following your current search, filters, sort and grouping. The Excel file includes its header row even when there are no projects, and the PowerPoint table (and the project timeline) continue onto additional slides when there are many projects. Colors are validated on export so a malformed color can't break the file.
 
 ### Export to PowerPoint
 
@@ -830,7 +849,7 @@ Dragged the wrong bar? Press **Ctrl+Z** (or the Undo button). Dependent tasks th
 Start a project in Excel with your work breakdown structure, then import it. Mapping takes less than a minute and saves a lot of manual entry.
 
 **The ⋯ menu**
-The three-dot menu in the top-right of the toolbar contains all the less-common actions: Import Tasks, Export to Excel, Export Tasks to CSV, Export to PowerPoint, Export as Image, Export Milestones (iCal), Print / Save as PDF, Set Baseline, Copy Link, Edit Project, Archive Project, and Send to Recycle Bin. In Portfolio view, the same ⋯ menu contains the Excel, CSV, and PowerPoint exports for the full portfolio.
+The three-dot menu in the top-right of the toolbar contains all the less-common actions: Import Tasks, Export to Excel, Export Tasks to CSV, Export to PowerPoint, Export as Image, Export Milestones (iCal), Print / Save as PDF, Set Baseline, Copy Link, Edit Project, Archive Project, and Send to Recycle Bin. In Portfolio view, the same ⋯ menu contains the Excel, CSV, PowerPoint, image (PNG) and Print / Save as PDF exports for the portfolio.
 
 **Archive projects you no longer actively manage**
 Rather than deleting a completed or cancelled project, use **Archive Project** to hide it from view. It stays in SharePoint and can be restored at any time via **Show archived projects** in the project selector. This is safer than deleting and keeps historical task data intact.

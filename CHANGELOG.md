@@ -11,6 +11,34 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.7.0] - 2026-12-10
+
+### Added
+
+- **Portfolio timeline** — a **Cards / Timeline** toggle in the Portfolio view shows every project on one shared date axis (one row per project, from its earliest task start to its latest due date, filled to its progress and tagged with its health)
+  - **Milestone markers** — each milestone appears as a diamond on its project's row: hollow when open, filled when done, solid red with a "!" when overdue. Markers are keyboard-focusable buttons with an instant tooltip. Milestones on the same day share one marker with a count; canceled milestones are omitted. Click a diamond to open that project's Gantt scrolled to the milestone
+  - **Planned dates** — a dashed outline shows the project's own start/due dates behind the task-span bar when they differ
+  - **Zoom and grouping** — Fit / Months / Quarters zoom, a **Today** button, and grouping by Status, Health, or Manager with collapsible groups. The month header and project names stay pinned while you scroll
+  - **PowerPoint export** — the portfolio PowerPoint now includes timeline slides
+  - **Image and PDF export** — the Portfolio ⋯ menu now offers **Export as Image (PNG)** and **Print / Save as PDF** for the timeline, matching the project exports and following the current filters, sort and grouping
+- **New web part properties** — **Default Portfolio layout** (Cards or Timeline), **Default color coding / header color / bar style** for the Gantt (a viewer's own Options choices still win), and **Date format**, which applies to every view, tooltip, panel and export (Jan 5, 2026; 5 Jan 2026; MM/DD/YYYY; DD/MM/YYYY; YYYY-MM-DD; or match page language). The default stays "Jan 5, 2026", so existing pages look the same. Changes to **Default view**, **Default zoom** and the other defaults now show immediately instead of after a page reload, unless the viewer has already picked their own
+- **Portfolio health filter and start-date sort** — filter projects by health (including **Needs attention** for At Risk plus Overdue) and sort by start date
+
+### Changed
+
+- **Exported Gantt charts (PNG, PDF/print and PowerPoint)** now draw dependency lines with the same right-angle routing as the web part instead of curves, honor Start-to-Start / Finish-to-Finish / Start-to-Finish link types, and include lines into milestones. Previously every line was a curve from the predecessor's due date
+- A project's date range in the Portfolio now includes tasks that have only a start or only a due date (previously a task with just a due date could fall outside the range)
+- Timeline polish: a labeled "Today" flag on the axis, week ticks at Months zoom, collapse/expand all, group date spans, an edge fade when the chart scrolls sideways, a narrower label column in small web parts, and right-to-left support. Today is now purple so it is not confused with overdue red
+- Portfolio header: sort is now a **Sort** dropdown instead of a row of buttons, and the health filter has a visible **Health** label
+- Invalid project colors no longer break timeline bars
+- All new strings, plus a few that were still English (baseline-on-bars, drag-to-reorder hints, export file names), are translated in every language file; they have not been reviewed by native speakers
+
+### Fixed
+
+- **PowerPoint export: the Gantt slide no longer stretches the chart.** The chart image was being scaled to fill the slide area regardless of its shape, so text looked wide and distorted on long projects. It now keeps its aspect ratio and is centered
+
+---
+
 ## [1.6.1] - 2026-10-29
 
 ### Added

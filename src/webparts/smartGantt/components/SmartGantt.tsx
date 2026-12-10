@@ -9,7 +9,7 @@ import {
 import { SharePointService, isConflictError } from '../services/SharePointService';
 import {
   exportTasksToExcel, renderGanttSVG, downloadPNG, exportToPowerPoint,
-  exportPortfolioToExcel, exportPortfolioToPowerPoint, exportTasksCsv, exportMilestonesIcs,
+  exportPortfolioToExcel, exportPortfolioToPowerPoint, renderPortfolioTimelineSVG, printSvg, exportTasksCsv, exportMilestonesIcs,
 } from '../services/ExportService';
 import {
   IProject, ITask, IProjectTaskStats, ViewMode, ZoomLevel, TaskStatus,
@@ -31,6 +31,7 @@ import { TaskPanel } from './panels/TaskPanel';
 import { ImportPanel } from './import/ImportPanel';
 import { DashboardView } from './views/DashboardView';
 import { formatString } from './localeUtils';
+import type { TimelineGroupBy } from '../utils/portfolioTimeline';
 
 import styles from './SmartGantt.module.scss';
 
@@ -42,6 +43,10 @@ export interface ISmartGanttProps {
   defaultView?: ViewMode;
   /** Gantt zoom shown until the user picks one. */
   defaultZoom?: ZoomLevel;
+  /** Portfolio layout until the viewer picks one. */
+  defaultPortfolioLayout?: 'cards' | 'timeline';
+  /** Admin defaults for the Gantt display options; a viewer's own saved choices still win. */
+  defaultGanttSettings?: Partial<IGanttDisplaySettings>;
   /** Working days + holidays (web part property pane). Defaults to Mon–Fri. */
   workingCalendar?: IWorkingCalendar;
   /** Configured by the web part; consumed by the service layer, not by this component. */
@@ -50,8 +55,11 @@ export interface ISmartGanttProps {
 
 // User preferences persisted per web part instance (localStorage).
 interface IPersistedPrefs {
+  /** Only stored once the viewer has picked a view / zoom, so the page owner's defaults keep applying until then. */
   viewMode?: ViewMode;
   zoomLevel?: ZoomLevel;
+  viewChosen?: boolean;
+  zoomChosen?: boolean;
   ganttSettings?: Partial<IGanttDisplaySettings>;
   selectedProjectId?: number | null;
   showArchivedProjects?: boolean;
@@ -107,6 +115,8 @@ interface ISmartGanttState {
   baselineConfirm: boolean;
   showArchivedProjects: boolean;
   scrollToToday: boolean;
+  /** yyyy-MM-dd the Gantt should scroll to (set by a portfolio milestone click). */
+  ganttFocusDate: string | null;
   showImportPanel: boolean;
   showImportAsProject: boolean;
   showGanttSettings: boolean;
@@ -124,6 +134,8 @@ export default class SmartGantt extends React.Component<ISmartGanttProps, ISmart
   // list finished loading (over an empty array) must not clobber a later,
   // correct fetch that raced ahead of it.
   private _portfolioLoadSeq = 0;
+  /** Portfolio projects as filtered/sorted on screen (and the timeline grouping); exports use this so they match the view. */
+  private _portfolioVisible: { projects: IProject[]; groupBy: TimelineGroupBy } | null = null;
   private _prefsKey: string;
   private _rootRef = React.createRef<HTMLDivElement>();
   // Project id requested by a shared link; consumed by the first project load.
@@ -178,10 +190,18 @@ export default class SmartGantt extends React.Component<ISmartGanttProps, ISmart
     return this.props.workingCalendar || DEFAULT_WORKING_CALENDAR;
   }
 
+  /** Whether the viewer (not the page owner's default) picked the current view / zoom. */
+  private _viewChosen = false;
+  private _zoomChosen = false;
+
   constructor(props: ISmartGanttProps) {
     super(props);
     this._prefsKey = `SmartGantt_prefs_${props.context.instanceId}`;
     const prefs = this._loadPrefs();
+    // Older versions always saved the view and zoom, so a saved value that merely equals the built-in
+    // default can't be told apart from an untouched one; treat it as not chosen so page defaults reach it.
+    this._viewChosen = prefs.viewChosen !== undefined ? !!prefs.viewChosen : !!prefs.viewMode && prefs.viewMode !== 'gantt';
+    this._zoomChosen = prefs.zoomChosen !== undefined ? !!prefs.zoomChosen : !!prefs.zoomLevel && prefs.zoomLevel !== 'week';
     // A shared link wins over remembered preferences and web part defaults.
     const shared = this._readShareHash();
     this._sharedProjectId = shared?.projectId;
@@ -189,8 +209,8 @@ export default class SmartGantt extends React.Component<ISmartGanttProps, ISmart
       projects: [],
       selectedProject: null,
       tasks: [],
-      viewMode: shared?.view || prefs.viewMode || props.defaultView || 'gantt',
-      zoomLevel: shared?.zoom || prefs.zoomLevel || props.defaultZoom || 'week',
+      viewMode: shared?.view || (this._viewChosen ? prefs.viewMode : undefined) || props.defaultView || 'gantt',
+      zoomLevel: shared?.zoom || (this._zoomChosen ? prefs.zoomLevel : undefined) || props.defaultZoom || 'week',
       dayWidthOverride: null,
       fitSignal: 0,
       loading: true,
@@ -213,10 +233,11 @@ export default class SmartGantt extends React.Component<ISmartGanttProps, ISmart
       baselineConfirm: false,
       showArchivedProjects: prefs.showArchivedProjects || false,
       scrollToToday: false,
+      ganttFocusDate: null,
       showImportPanel: false,
       showImportAsProject: false,
       showGanttSettings: false,
-      ganttSettings: { ...DEFAULT_GANTT_SETTINGS, ...prefs.ganttSettings },
+      ganttSettings: { ...this._baseGanttSettings(props), ...this._savedOverrides(prefs.ganttSettings) },
       taskFilter: shared?.filter ? { ...EMPTY_TASK_FILTER, ...shared.filter } : EMPTY_TASK_FILTER,
       portfolioStats: null,
       portfolioLoading: false,
@@ -239,8 +260,23 @@ export default class SmartGantt extends React.Component<ISmartGanttProps, ISmart
     if (this._toastTimer !== null) clearTimeout(this._toastTimer);
   }
 
-  public componentDidUpdate(_prevProps: ISmartGanttProps, prevState: ISmartGanttState): void {
+  public componentDidUpdate(prevProps: ISmartGanttProps, prevState: ISmartGanttState): void {
     const s = this.state;
+
+    // The page owner changed the default view / zoom: show it right away unless the viewer has picked one.
+    if (prevProps.defaultView !== this.props.defaultView && !this._viewChosen) {
+      this._applyView(this.props.defaultView || 'gantt');
+    }
+    if (prevProps.defaultZoom !== this.props.defaultZoom && !this._zoomChosen) {
+      this.setState({ zoomLevel: this.props.defaultZoom || 'week', dayWidthOverride: null });
+    }
+
+    // The page owner changed the Gantt defaults in the property pane: show them straight away,
+    // keeping anything the viewer deliberately changed (what differs from the previous defaults).
+    if (prevProps.defaultGanttSettings !== this.props.defaultGanttSettings) {
+      const overrides = this._diffFromDefaults(s.ganttSettings, this._baseGanttSettings(prevProps));
+      this.setState({ ganttSettings: { ...this._baseGanttSettings(), ...overrides } });
+    }
     if (
       prevState.viewMode !== s.viewMode ||
       prevState.zoomLevel !== s.zoomLevel ||
@@ -275,13 +311,44 @@ export default class SmartGantt extends React.Component<ISmartGanttProps, ISmart
     }
   }
 
+  private _diffFromDefaults(settings: IGanttDisplaySettings, base: IGanttDisplaySettings = this._baseGanttSettings()): Partial<IGanttDisplaySettings> {
+    const diff: Record<string, unknown> = {};
+    (Object.keys(settings) as Array<keyof IGanttDisplaySettings>).forEach(k => {
+      if (settings[k] !== base[k]) diff[k] = settings[k];
+    });
+    return diff as Partial<IGanttDisplaySettings>;
+  }
+
+  /**
+   * Older versions saved every display option, so an untouched option looked like a deliberate
+   * choice and page-owner defaults could never reach that viewer. A full save is therefore reduced
+   * to what differs from the built-in defaults.
+   */
+  private _savedOverrides(saved: Partial<IGanttDisplaySettings> | undefined): Partial<IGanttDisplaySettings> {
+    if (!saved) return {};
+    const keys = Object.keys(DEFAULT_GANTT_SETTINGS) as Array<keyof IGanttDisplaySettings>;
+    const isFull = keys.every(k => k in saved);
+    if (!isFull) return saved;
+    const out: Record<string, unknown> = {};
+    keys.forEach(k => { if (saved[k] !== DEFAULT_GANTT_SETTINGS[k]) out[k] = saved[k]; });
+    return out as Partial<IGanttDisplaySettings>;
+  }
+
+  /** Built-in defaults overlaid with the page owner's defaults. */
+  private _baseGanttSettings(props: ISmartGanttProps = this.props): IGanttDisplaySettings {
+    return { ...DEFAULT_GANTT_SETTINGS, ...props.defaultGanttSettings };
+  }
+
   private _savePrefs(): void {
     try {
       const { viewMode, zoomLevel, ganttSettings, selectedProject, showArchivedProjects } = this.state;
       const prefs: IPersistedPrefs = {
-        viewMode,
-        zoomLevel,
-        ganttSettings,
+        viewMode: this._viewChosen ? viewMode : undefined,
+        zoomLevel: this._zoomChosen ? zoomLevel : undefined,
+        viewChosen: this._viewChosen,
+        zoomChosen: this._zoomChosen,
+        // Only what the viewer changed from the page defaults, so later changes to the defaults still reach them.
+        ganttSettings: this._diffFromDefaults(ganttSettings),
         selectedProjectId: selectedProject?.id ?? null,
         showArchivedProjects,
       };
@@ -511,9 +578,10 @@ export default class SmartGantt extends React.Component<ISmartGanttProps, ISmart
     }
   }
 
-  private _handleSelectProject = async (project: IProject): Promise<void> => {
+  private _handleSelectProject = async (project: IProject, focusDate?: string): Promise<void> => {
     this.setState(prevState => ({
       selectedProject: project,
+      ganttFocusDate: focusDate || null,
       tasks: [],
       taskFilter: EMPTY_TASK_FILTER,
       viewMode: prevState.viewMode === 'portfolio' ? 'gantt' : prevState.viewMode,
@@ -522,6 +590,11 @@ export default class SmartGantt extends React.Component<ISmartGanttProps, ISmart
   };
 
   private _handleViewChange = (viewMode: ViewMode): void => {
+    this._viewChosen = true;
+    this._applyView(viewMode);
+  };
+
+  private _applyView = (viewMode: ViewMode): void => {
     // The settings panel only exists for project views; don't leave it flagged
     // open behind the portfolio (it would pop back open on return).
     if (viewMode === 'portfolio') this.setState({ viewMode, showGanttSettings: false });
@@ -548,6 +621,7 @@ export default class SmartGantt extends React.Component<ISmartGanttProps, ISmart
   };
 
   private _handleZoomChange = (zoomLevel: ZoomLevel): void => {
+    this._zoomChosen = true;
     // Picking a preset ends any custom (fit / Ctrl+wheel) zoom.
     this.setState({ zoomLevel, dayWidthOverride: null });
   };
@@ -862,19 +936,7 @@ export default class SmartGantt extends React.Component<ISmartGanttProps, ISmart
     if (!selectedProject) return;
     try {
       const svg = renderGanttSVG(selectedProject, this._getFilteredTasks(tasks, taskFilter), ganttSettings);
-      const w = window.open('', '_blank');
-      if (!w) {
-        this.setState({ saveError: strings.App_PopupBlocked });
-        return;
-      }
-      w.document.title = `${selectedProject.title} - Gantt Chart`;
-      const style = w.document.createElement('style');
-      style.textContent = '@page { size: landscape; margin: 10mm; } body { margin: 0; font-family: "Segoe UI", sans-serif; } svg { max-width: 100%; height: auto; }';
-      w.document.head.appendChild(style);
-      w.document.body.innerHTML = svg;
-      w.focus();
-      // Give the SVG a beat to lay out before the dialog snapshots it.
-      setTimeout(() => { w.print(); }, 300);
+      if (!printSvg(svg, `${selectedProject.title} - Gantt Chart`)) this.setState({ saveError: strings.App_PopupBlocked });
     } catch (err) {
       this.setState({
         saveError: formatString(strings.SmartGantt_ImageExportFailed, { message: this._errMessage(err, 'unknown error') }),
@@ -963,6 +1025,40 @@ export default class SmartGantt extends React.Component<ISmartGanttProps, ISmart
     } catch (err) {
       this.setState({
         saveError: formatString(strings.SmartGantt_PortfolioExportFailed, { message: this._errMessage(err, 'unknown error') }),
+      });
+    }
+  };
+
+  private _handlePortfolioVisibleChange = (projects: IProject[], groupBy: TimelineGroupBy): void => {
+    this._portfolioVisible = { projects, groupBy };
+  };
+
+  private _portfolioTimelineSvg = (): string | null => {
+    const visible = this._portfolioVisible;
+    const projects = visible ? visible.projects : this.state.projects.filter(p => !p.isArchived);
+    const svg = renderPortfolioTimelineSVG(projects, this.state.portfolioStats, visible ? visible.groupBy : 'none');
+    if (!svg) this.setState({ saveError: strings.Portfolio_Timeline_NoDates });
+    return svg;
+  };
+
+  private _handlePortfolioExportImage = async (): Promise<void> => {
+    try {
+      const svg = this._portfolioTimelineSvg();
+      if (svg) await downloadPNG(svg, `${strings.Export_PortfolioTimelineHeader}.png`, 2);
+    } catch (err) {
+      this.setState({
+        saveError: formatString(strings.SmartGantt_ImageExportFailed, { message: this._errMessage(err, 'unknown error') }),
+      });
+    }
+  };
+
+  private _handlePortfolioPrint = (): void => {
+    try {
+      const svg = this._portfolioTimelineSvg();
+      if (svg && !printSvg(svg, strings.Export_PortfolioTimelineHeader)) this.setState({ saveError: strings.App_PopupBlocked });
+    } catch (err) {
+      this.setState({
+        saveError: formatString(strings.SmartGantt_ImageExportFailed, { message: this._errMessage(err, 'unknown error') }),
       });
     }
   };
@@ -1132,7 +1228,7 @@ export default class SmartGantt extends React.Component<ISmartGanttProps, ISmart
       showTaskPanel, editingTask, newTaskDefaults,
       deleteProjectConfirm, deleteTaskConfirm, bulkDeleteConfirm, archiveProjectConfirm, baselineConfirm,
       showArchivedProjects,
-      scrollToToday, showImportPanel, showImportAsProject, showGanttSettings, ganttSettings,
+      scrollToToday, ganttFocusDate, showImportPanel, showImportAsProject, showGanttSettings, ganttSettings,
       taskFilter, portfolioStats, portfolioLoading,
     } = this.state;
 
@@ -1184,6 +1280,8 @@ export default class SmartGantt extends React.Component<ISmartGanttProps, ISmart
           canRedo={canRedo}
           onPortfolioExportExcel={this._handlePortfolioExportExcel}
           onPortfolioExportPowerPoint={this._handlePortfolioExportPowerPoint}
+          onPortfolioExportImage={this._handlePortfolioExportImage}
+          onPortfolioPrint={this._handlePortfolioPrint}
           onOpenSettings={this._handleToggleGanttSettings}
           showSettings={showGanttSettings}
           taskFilter={taskFilter}
@@ -1258,12 +1356,14 @@ export default class SmartGantt extends React.Component<ISmartGanttProps, ISmart
               projects={visibleProjects}
               statsMap={portfolioStats}
               loading={portfolioLoading}
-              onSelectProject={(project) => {
-                void this._handleSelectProject(project);
+              onSelectProject={(project, focusDate) => {
+                void this._handleSelectProject(project, focusDate);
                 this._handleViewChange('gantt');
               }}
               onAddProject={this._handleAddProject}
               onRefresh={this._loadPortfolioStats}
+              onVisibleChange={this._handlePortfolioVisibleChange}
+              defaultLayout={this.props.defaultPortfolioLayout}
               calendar={calendar}
             />
           )}
@@ -1297,6 +1397,7 @@ export default class SmartGantt extends React.Component<ISmartGanttProps, ISmart
                   zoomLevel={zoomLevel}
                   settings={ganttSettings}
                   scrollToToday={scrollToToday}
+                  focusDate={ganttFocusDate}
                   calendar={calendar}
                   dayWidthOverride={dayWidthOverride}
                   onDayWidthChange={this._handleDayWidthChange}

@@ -16,7 +16,7 @@ import { LinkableTextField } from '../common/LinkableTextField';
 import {
   PeoplePicker, IPeopleSearchProvider, buildRecentPeople, isValidEmail,
 } from '../common/PeoplePicker';
-import { toDateOnly, formatDateOnly } from '../../utils/dateUtils';
+import { toDateOnly, formatDisplayDate } from '../../utils/dateUtils';
 import { findDependencyCycle, workingDaysBetween } from '../../utils/scheduleUtils';
 import * as strings from 'SmartGanttWebPartStrings';
 import { formatString } from '../localeUtils';
@@ -694,7 +694,7 @@ export const TaskPanel: React.FC<ITaskPanelProps> = ({
                     {task.baselineStart && (
                       <div>
                         <strong>{strings.Panel_Task_BaselineStartLabel}</strong>{' '}
-                        {formatDateOnly(task.baselineStart, 'MMM d, yyyy')}
+                        {formatDisplayDate(task.baselineStart)}
                         {varianceText(task.baselineStart, form.startDate) && (
                           <span style={{ color: 'var(--neutralSecondary, #605E5C)' }}> ({varianceText(task.baselineStart, form.startDate)})</span>
                         )}
@@ -703,7 +703,7 @@ export const TaskPanel: React.FC<ITaskPanelProps> = ({
                     {task.baselineDue && (
                       <div>
                         <strong>{strings.Panel_Task_BaselineDueLabel}</strong>{' '}
-                        {formatDateOnly(task.baselineDue, 'MMM d, yyyy')}
+                        {formatDisplayDate(task.baselineDue)}
                         {varianceText(task.baselineDue, form.dueDate) && (
                           <span style={{ color: 'var(--neutralSecondary, #605E5C)' }}> ({varianceText(task.baselineDue, form.dueDate)})</span>
                         )}

@@ -771,6 +771,8 @@ function exportMenuPage() {
           <div style="padding:9px 16px;font-size:13px;color:#323130;cursor:pointer;display:flex;align-items:center;gap:8px;">📥&ensp;Import Tasks…</div>
           <div style="padding:9px 16px;font-size:13px;color:#323130;cursor:pointer;display:flex;align-items:center;gap:8px;">📊&ensp;Export to Excel</div>
           <div style="padding:9px 16px;font-size:13px;color:#323130;cursor:pointer;background:#EFF6FC;display:flex;align-items:center;gap:8px;">📑&ensp;Export to PowerPoint</div>
+          <div style="padding:9px 16px;font-size:13px;color:#323130;cursor:pointer;display:flex;align-items:center;gap:8px;">🖼&ensp;Export as Image (PNG)</div>
+          <div style="padding:9px 16px;font-size:13px;color:#323130;cursor:pointer;display:flex;align-items:center;gap:8px;">🖨&ensp;Print / Save as PDF</div>
           <div style="padding:9px 16px;font-size:13px;color:#323130;cursor:pointer;display:flex;align-items:center;gap:8px;">📄&ensp;Export Tasks to CSV</div>
           <div style="padding:9px 16px;font-size:13px;color:#323130;cursor:pointer;display:flex;align-items:center;gap:8px;">📅&ensp;Export Milestones (iCal)</div>
           <div style="padding:9px 16px;font-size:13px;color:#323130;cursor:pointer;display:flex;align-items:center;gap:8px;">🖼&ensp;Export as Image (PNG)</div>
@@ -1344,7 +1346,7 @@ function pptxPreviewPage() {
 }
 
 // ── 10. Portfolio view ─────────────────────────────────────────────────────
-function portfolioPage() {
+function portfolioPage(layout = 'cards') {
   const PROJECTS_DATA = [
     {
       id: 1, title: 'Website Redesign', color: '#0078D4', status: 'Active',
@@ -1512,13 +1514,14 @@ function portfolioPage() {
     <button class="btn btn-primary">+ New Project</button>
     <div style="margin-left:auto;display:flex;align-items:center;gap:6px;position:relative;">
       <button class="icon-btn" style="background:#EFF6FC;border-color:#90C8F6;color:#0078D4;">⋯</button>
-      <!-- Export callout (shown open) -->
+      ${layout === 'timeline' ? '' : `      <!-- Export callout (shown open) -->
       <div style="position:absolute;top:38px;right:0;background:#fff;border:1px solid #EDEBE9;border-radius:4px;box-shadow:0 4px 16px rgba(0,0,0,0.12);min-width:220px;z-index:100;overflow:hidden;">
         <div style="padding:4px 0;">
           <div style="padding:9px 16px;font-size:13px;color:#323130;cursor:pointer;display:flex;align-items:center;gap:8px;">📊&ensp;Export to Excel</div>
           <div style="padding:9px 16px;font-size:13px;color:#323130;cursor:pointer;background:#EFF6FC;display:flex;align-items:center;gap:8px;">📑&ensp;Export to PowerPoint</div>
         </div>
       </div>
+`}
     </div>
   </div>
 </div>`;
@@ -1528,9 +1531,93 @@ function portfolioPage() {
   .portfolio-grid { display:grid; grid-template-columns:repeat(2,1fr); gap:16px; padding:20px; background:#FAF9F8; }
   `;
 
-  const sortBtns = ['A–Z','Health','Status','% Done'].map((l, i) =>
-    `<button style="padding:4px 10px;font-size:12px;background:${i===1?PROJECT.color:'#fff'};color:${i===1?'#fff':'#323130'};border:1px solid ${i===1?PROJECT.color:'#EDEBE9'};border-radius:4px;cursor:pointer;font-family:inherit;">${l}</button>`
-  ).join('');
+  const sortBtns = '<label style="display:flex;align-items:center;gap:6px;font-size:12px;color:#605E5C;">Sort: <select style="padding:4px 6px;border-radius:4px;border:1px solid #C8C6C4;font-size:12px;background:#fff;"><option>Health</option></select></label>';
+
+  // Timeline layout: one row per project on a shared axis, with milestone markers.
+  const MILESTONES = {
+    1: [{ d:'2026-06-12', done:false, t:'Design sign-off' }, { d:'2026-07-17', done:false, t:'Beta' }, { d:'2026-07-17', done:false, t:'Docs freeze' }, { d:'2026-08-07', done:false, t:'Launch' }],
+    2: [{ d:'2026-04-20', done:true, t:'Alpha' }, { d:'2026-06-30', done:false, t:'Store submission' }, { d:'2026-07-31', done:false, t:'Release' }],
+    3: [{ d:'2026-06-01', done:false, t:'Kickoff' }, { d:'2026-09-30', done:false, t:'Cutover' }],
+    4: [{ d:'2026-03-20', done:true, t:'Brand audit' }, { d:'2026-05-20', done:false, t:'Guidelines review' }],
+  };
+  const PLANNED = { 2: { start:'2026-03-20', end:'2026-07-15' } };   // plan differs from where the tasks actually fall
+  const TL_START = new Date('2026-03-01'), TL_END = new Date('2026-10-31');
+  const TL_MS = TL_END - TL_START;
+  const pctOf = (d, extraDay) => Math.max(0, Math.min(100, ((new Date(d) - TL_START) / 86400000 + (extraDay || 0)) / (TL_MS / 86400000) * 100));
+  const TODAY_COLOR = '#8A3FBF';
+  const LABEL_W = 220;
+  const monthsList = [];
+  for (let m = 2; m <= 9; m++) monthsList.push(new Date(2026, m, 1));
+  const monthHeader = monthsList.map((m, i) => `<div style="position:absolute;left:${pctOf(m)}%;top:0;bottom:0;border-left:1px solid #EDEBE9;"><span style="position:absolute;left:4px;top:18px;font-size:11px;color:#605E5C;white-space:nowrap;">${m.toLocaleDateString('en-US', i === 0 ? { month:'short', year:'numeric' } : { month:'short' })}</span></div>`).join('');
+  const grid = monthsList.map(m => `<div style="position:absolute;left:${pctOf(m)}%;top:0;bottom:0;border-left:1px solid #F3F2F1;"></div>`).join('');
+  const tlRows = PROJECTS_DATA.map(proj => {
+    const tStart = proj.tasks.reduce((a, t) => t.start < a ? t.start : a, '9999');
+    const tEnd = proj.tasks.reduce((a, t) => t.end > a ? t.end : a, '0000');
+    const pct = Math.round(proj.tasks.reduce((a, t) => a + t.pct, 0) / proj.tasks.length);
+    const L = pctOf(tStart), W = pctOf(tEnd, 1) - L;
+    const planned = PLANNED[proj.id];
+    const groupMs = {};
+    (MILESTONES[proj.id] || []).forEach(m => { (groupMs[m.d] = groupMs[m.d] || []).push(m); });
+    const markers = Object.keys(groupMs).map(d => {
+      const items = groupMs[d];
+      const overdue = items.some(m => !m.done && new Date(m.d) < TODAY);
+      const done = items.every(m => m.done);
+      const bg = done ? proj.color : overdue ? '#D13438' : '#fff';
+      const bd = overdue && !done ? '#D13438' : proj.color;
+      return `<div style="position:absolute;left:calc(${pctOf(d, 0.5)}% - 12px);top:10px;width:24px;height:24px;">
+        <div style="position:absolute;top:6px;left:6px;width:12px;height:12px;transform:rotate(45deg);box-sizing:border-box;background:${bg};border:2px solid ${bd};box-shadow:0 0 0 1px #fff;"></div>
+        ${overdue && !done ? '<div style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#fff;font-size:10px;font-weight:800;">!</div>' : ''}
+        ${items.length > 1 ? `<div style="position:absolute;top:0;right:0;min-width:14px;height:14px;padding:0 3px;box-sizing:border-box;border-radius:7px;background:#fff;border:1px solid ${bd};font-size:10px;font-weight:700;line-height:12px;text-align:center;color:#1B1B1B;">${items.length}</div>` : ''}
+      </div>`;
+    }).join('');
+    const hl = proj.id === 1 ? 'at-risk' : proj.id === 2 ? 'on-track' : proj.id === 3 ? 'on-track' : 'at-risk';
+    return `<div style="display:flex;height:44px;border-bottom:1px solid #F3F2F1;position:relative;">
+      <div style="width:${LABEL_W}px;flex-shrink:0;box-sizing:border-box;padding:0 12px;border-left:4px solid ${proj.color};display:flex;align-items:center;gap:8px;background:#fff;position:relative;z-index:3;">
+        <span style="flex:1;font-size:13px;font-weight:600;color:#1B1B1B;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${proj.title}</span>${healthBadge(hl, 'sm')}
+      </div>
+      <div style="position:relative;flex:1;">
+        ${planned ? `<div style="position:absolute;left:${pctOf(planned.start)}%;width:${pctOf(planned.end, 1) - pctOf(planned.start)}%;top:8px;height:28px;box-sizing:border-box;border:2px dashed ${proj.color};border-radius:6px;"></div>` : ''}
+        <div style="position:absolute;left:${L}%;width:${W}%;top:14px;height:16px;box-sizing:border-box;border-radius:4px;background:rgba(0,0,0,0.0);border:1px solid ${proj.color};overflow:hidden;">
+          <div style="position:absolute;inset:0;background:${proj.color};opacity:0.3;"></div>
+          <div style="position:relative;width:${pct}%;height:100%;background:${proj.color};"></div>
+        </div>
+        ${markers}
+      </div>
+    </div>`;
+  }).join('');
+  const tlTodayPct = pctOf(TODAY);
+  const legendDiamond = (fill, border, glyph) => `<span style="position:relative;display:inline-flex;width:14px;height:14px;align-items:center;justify-content:center;"><span style="width:10px;height:10px;transform:rotate(45deg);box-sizing:border-box;background:${fill};border:2px solid ${border};"></span>${glyph ? '<span style="position:absolute;color:#fff;font-size:8px;font-weight:800;">!</span>' : ''}</span>`;
+  const btn = (label, active, extra) => `<button style="padding:4px 10px;font-size:12px;font-family:inherit;border:1px solid ${active ? '#0078D4' : '#C8C6C4'};background:${active ? '#EFF6FC' : '#fff'};color:${active ? '#0078D4' : '#323130'};font-weight:${active ? 600 : 400};cursor:pointer;${extra || ''}">${label}</button>`;
+  const timelineBody = `<div style="padding:16px 20px 20px;background:#FAF9F8;">
+    <div style="display:flex;align-items:center;gap:12px;padding-bottom:10px;">
+      <span style="font-size:12px;color:#605E5C;">Zoom:</span>
+      <div style="display:flex;">${btn('Fit', true, 'border-radius:4px 0 0 4px;')}${btn('Months', false, 'margin-left:-1px;')}${btn('Quarters', false, 'margin-left:-1px;border-radius:0 4px 4px 0;')}</div>
+      ${btn('Today', false, 'border-radius:4px;')}
+      <label style="display:flex;align-items:center;gap:6px;font-size:12px;color:#605E5C;margin-left:8px;">Group: <select style="padding:4px 6px;border-radius:4px;border:1px solid #C8C6C4;font-size:12px;"><option>None</option></select></label>
+    </div>
+    <div style="border:1px solid #EDEBE9;border-radius:4px;background:#fff;overflow:hidden;">
+      <div style="display:flex;height:40px;background:#FAF9F8;border-bottom:1px solid #EDEBE9;">
+        <div style="width:${LABEL_W}px;flex-shrink:0;box-sizing:border-box;padding:0 12px;display:flex;align-items:center;font-size:12px;font-weight:600;color:#605E5C;">Project</div>
+        <div style="position:relative;flex:1;">${monthHeader}<span style="position:absolute;left:${tlTodayPct}%;top:3px;transform:translateX(-50%);background:${TODAY_COLOR};color:#fff;font-size:10px;font-weight:600;line-height:14px;padding:0 6px;border-radius:7px;z-index:2;">Today</span></div>
+      </div>
+      <div style="position:relative;">
+        <div style="position:absolute;top:0;bottom:0;left:${LABEL_W}px;right:0;">${grid}</div>
+        ${tlRows}
+        <div style="position:absolute;top:0;bottom:0;width:0;left:calc(${LABEL_W}px + (100% - ${LABEL_W}px) * ${tlTodayPct / 100});border-left:2px solid ${TODAY_COLOR};pointer-events:none;z-index:1;"></div>
+      </div>
+    </div>
+    <div style="display:flex;gap:16px;padding:10px 4px 0;font-size:11px;color:#605E5C;align-items:center;flex-wrap:wrap;">
+      <span style="display:inline-flex;align-items:center;gap:6px;">${legendDiamond('#fff', '#605E5C')}Milestone</span>
+      <span style="display:inline-flex;align-items:center;gap:6px;">${legendDiamond('#605E5C', '#605E5C')}Completed milestone</span>
+      <span style="display:inline-flex;align-items:center;gap:6px;">${legendDiamond('#D13438', '#D13438', true)}Overdue milestone</span>
+      <span style="display:inline-flex;align-items:center;gap:6px;"><span style="width:18px;height:10px;box-sizing:border-box;border:2px dashed #605E5C;border-radius:3px;"></span>Planned dates</span>
+      <span style="display:inline-flex;align-items:center;gap:6px;"><span style="width:0;height:12px;border-left:2px solid ${TODAY_COLOR};"></span>Today</span>
+      <span>Colors follow each project</span><span>Click to open in the Gantt chart</span>
+    </div>
+  </div>`;
+
+  const layoutToggle = `<div style="display:flex;">${btn('Cards', layout === 'cards', 'border-radius:4px 0 0 4px;')}${btn('Timeline', layout === 'timeline', 'margin-left:-1px;border-radius:0 4px 4px 0;')}</div>`;
+  const healthSelect = '<label style="display:flex;align-items:center;gap:6px;font-size:12px;color:#605E5C;">Health: <select style="padding:4px 6px;border-radius:4px;border:1px solid #C8C6C4;font-size:12px;background:#fff;"><option>All health</option></select></label>';
 
   return page(`
     ${portfolioToolbar}
@@ -1544,14 +1631,15 @@ function portfolioPage() {
         </div>
       </div>
       <div style="display:flex;align-items:center;gap:8px;">
+        ${layoutToggle}
         <input class="filter-search" type="search" placeholder="Search projects…" style="width:170px;"/>
+        ${healthSelect}
         <label style="display:flex;align-items:center;gap:5px;font-size:12px;color:#323130;"><input type="checkbox" style="accent-color:${PROJECT.color};"/>Hide completed / canceled</label>
-        <span style="font-size:12px;color:#605E5C;">Sort:</span>
         ${sortBtns}
         <button style="padding:4px 8px;font-size:14px;background:#fff;border:1px solid #EDEBE9;border-radius:4px;cursor:pointer;line-height:1;" title="Refresh">↻</button>
       </div>
     </div>
-    <div class="portfolio-grid">${cards}</div>
+    ${layout === 'timeline' ? timelineBody : `<div class="portfolio-grid">${cards}</div>`}
   `, portfolioCSS);
 }
 
@@ -1565,6 +1653,7 @@ async function main() {
 
   const shots = [
     ['screenshot-portfolio.png',          portfolioPage,          { width:1440, height:860 }],
+    ['screenshot-portfolio-timeline.png', () => portfolioPage('timeline'), { width:1440, height:470 }],
     ['screenshot-gantt.png',              ganttPage,              { width:1440, height:825 }],
     ['screenshot-list.png',               listPage,               { width:1440, height:725 }],
     ['screenshot-filter-bar.png',         filterActivePage,       { width:1440, height:725 }],

@@ -1,0 +1,29 @@
+{
+  // Compiles just the logic and components under test to CommonJS so Node can
+  // run them (the production build is bundled by SPFx/webpack instead).
+  "compilerOptions": {
+    "target": "es2019",
+    "module": "commonjs",
+    "moduleResolution": "node",
+    "jsx": "react",
+    "lib": ["es2019", "dom"],
+    "types": [],
+    "skipLibCheck": true,
+    "strictNullChecks": false,
+    "outDir": "../temp/test-build",
+    "rootDir": "../src",
+    "sourceMap": false,
+    "declaration": false
+  },
+  "files": [
+    "../src/webparts/smartGantt/loc/mystrings.d.ts",
+    "../src/webparts/smartGantt/utils/portfolioTimeline.ts",
+    "../src/webparts/smartGantt/utils/projectStats.ts",
+    "../src/webparts/smartGantt/utils/dateUtils.ts",
+    "../src/webparts/smartGantt/utils/healthUtils.ts",
+    "../src/webparts/smartGantt/components/localeUtils.ts",
+    "../src/webparts/smartGantt/components/views/PortfolioTimeline.tsx",
+    "../src/webparts/smartGantt/components/views/PortfolioView.tsx",
+    "../src/webparts/smartGantt/services/ExportService.ts"
+  ]
+}

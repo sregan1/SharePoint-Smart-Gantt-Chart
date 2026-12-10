@@ -5,7 +5,7 @@
 [![Download](https://img.shields.io/badge/Download-Latest%20Release-CA5010?style=for-the-badge&logo=github&logoColor=white)](../../releases/latest)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg?style=for-the-badge)](LICENSE)
 
-A SharePoint Framework (SPFx) web part for project management with five views — Portfolio, Gantt chart, List, Kanban board, and Dashboard — all backed by SharePoint lists. Current release: **v1.6.1** (see the [Changelog](CHANGELOG.md)).
+A SharePoint Framework (SPFx) web part for project management with five views — Portfolio, Gantt chart, List, Kanban board, and Dashboard — all backed by SharePoint lists. Current release: **v1.7.0** (see the [Changelog](CHANGELOG.md)).
 
 ![SPFx](https://img.shields.io/badge/SPFx-1.20.0-0078D4?logo=microsoft&logoColor=white) ![Node](https://img.shields.io/badge/Node-18.x-339933?logo=nodedotjs&logoColor=white) ![React](https://img.shields.io/badge/React-17-61DAFB?logo=react&logoColor=black) ![TypeScript](https://img.shields.io/badge/TypeScript-4.7-3178C6?logo=typescript&logoColor=white) ![PnPjs](https://img.shields.io/badge/PnPjs-3.26-orange) ![pptxgenjs](https://img.shields.io/badge/pptxgenjs-4.0-blueviolet)
 
@@ -23,7 +23,7 @@ A SharePoint Framework (SPFx) web part for project management with five views �
 - **Task Filter Bar** — Third toolbar row with text search, multi-select Status / Priority / Assignee / Phase filters, and a due-date filter (Overdue / Due Today / Due in 7 days). Active filters persist across view switches; a match count and one-click Clear keep filtering fast
 - **Project management** — Each project gets its own SharePoint list with 17 pre-built columns (status, priority, dates, assignee, % complete, phase, milestones, dependencies, baseline dates, and more)
 - **Display settings** — Customize colors (including by health), header theme, week numbering, bar style, row height, and show/hide toggles including health badges
-- **Export** — Download tasks as Excel or CSV, export a full PowerPoint project report (cover, summary, Gantt chart, and recent activity), save the Gantt as a high-resolution PNG, print or save as PDF, export milestones as an iCal (`.ics`) file, or export the Portfolio as Excel, CSV, or PowerPoint
+- **Export** — Download tasks as Excel or CSV, export a full PowerPoint project report (cover, summary, Gantt chart, and recent activity), save the Gantt as a high-resolution PNG, print or save as PDF, export milestones as an iCal (`.ics`) file, or export the Portfolio as Excel, CSV, PowerPoint, a timeline image (PNG), or print/save the timeline as PDF
 - **Import** — Bring in tasks from Excel/CSV files (including MS Project exports) or directly from Microsoft Planner, with a column-mapping screen for non-standard headers; or create a brand new project directly from an import file via the project selector dropdown. Dependencies (predecessors) are resolved to the correct tasks after import — by row number, by title, or MS Project style (e.g. `3FS+2d`). Date order (Month/Day/Year or Day/Month/Year) is auto-detected with a manual override, and a validation preview lets you skip rows with problems
 - **People picker** — Assigned To and Project Manager search your directory as you type, or accept free-text external people with an optional email
 - **Autocomplete** — the Phase field suggests values already used in the project
@@ -46,13 +46,17 @@ A SharePoint Framework (SPFx) web part for project management with five views �
 
 ![Portfolio View](docs/screenshots/screenshot-portfolio.png)
 
+![Portfolio timeline](docs/screenshots/screenshot-portfolio-timeline.png)
+
 - Accessible from the **project selector dropdown** (⊞ Portfolio) — not a tab in the view switcher
 - Responsive card grid showing all projects at a glance
 - Each card shows: project name, manager avatar, manual status badge, computed health badge, overall progress bar, task count breakdown (Done / Active / At Risk / Overdue), and a mini timeline bar with a today marker
 - Header bar shows aggregate health summary (X On Track / Y At Risk / Z Overdue) across all projects
 - Search projects by name and optionally **hide completed / canceled** projects
 - Sort cards by name, health, status (lifecycle order), or completion percentage — your sort choice is remembered
-- Click any card to navigate directly into that project's Gantt view
+- **Timeline layout** — a **Cards / Timeline** toggle switches to one chart with every project on a shared date axis: progress-filled bars, health badges, milestone diamonds (open, done, and overdue), dashed planned-date outlines, a today line, Fit / Months / Quarters zoom, and grouping by status, health, or manager
+- Filter by health (including **Needs attention**) as well as by name; sort by start date
+- Click any card or timeline row to navigate directly into that project's Gantt view; click a milestone to open the Gantt at that date
 
 ### Gantt Chart
 
@@ -166,7 +170,7 @@ Downloads `<ProjectName> - Tasks.xlsx` with all task columns (name, phase, dates
 - **Export Tasks to CSV** — `<ProjectName> - Tasks.csv` (also available from the List view), including ID, dependencies, and baseline dates
 - **Export Milestones (iCal)** — `<ProjectName> - Milestones.ics` for import into Outlook or any calendar app
 - **Print / Save as PDF** — opens the browser print dialog (allow pop-ups if blocked)
-- **Portfolio** — in Portfolio view the ⋯ menu exports Excel, CSV (`Portfolio Summary.csv`), and PowerPoint (the table paginates across slides)
+- **Portfolio** — in Portfolio view the ⋯ menu exports Excel, CSV (`Portfolio Summary.csv`), and PowerPoint (the table and the project timeline paginate across slides)
 - **Copy Link** — copies a link to the current project, view, zoom, and filters
 
 ### Export to PowerPoint
@@ -304,6 +308,10 @@ The browser will open to your SharePoint workbench. Add the **Smart Gantt Chart*
 
 ---
 
+## Running the Tests
+
+`npm run test:unit` compiles the logic and components under test (portfolio timeline layout, project stats, date and health helpers, the portfolio view, and the PowerPoint timeline slides) to a temporary folder and runs them with Node's built-in test runner. It needs no SharePoint connection or browser. Test files live in `tests/`.
+
 ## Building for Production
 
 ```bash
@@ -323,8 +331,8 @@ Pushing a `vX.Y.Z` tag triggers [`.github/workflows/release.yml`](.github/workfl
 To release: bump the version in `package.json` and `config/package-solution.json`, add the CHANGELOG entry, commit and push, then tag and push the tag:
 
 ```bash
-git tag v1.6.1
-git push origin v1.6.1
+git tag v1.7.0
+git push origin v1.7.0
 ```
 
 ---
@@ -461,7 +469,8 @@ src/
         │   ├── ListView.tsx              # Sortable grid view with health column
         │   ├── KanbanView.tsx            # Drag-and-drop Kanban board with health badges
         │   ├── DashboardView.tsx         # Summary stats and recent activity
-        │   └── PortfolioView.tsx         # Cross-project card grid with health and stats
+        │   ├── PortfolioView.tsx         # Cross-project card grid with health and stats
+        │   └── PortfolioTimeline.tsx     # Portfolio timeline: shared-axis bars and milestones
         ├── panels/
         │   ├── ProjectPanel.tsx          # Create / edit project side panel
         │   └── TaskPanel.tsx             # Create / edit task side panel (3 tabs)
@@ -501,6 +510,9 @@ The web part property pane has these settings:
 | Title | Smart Gantt Chart | Web part display title |
 | Default view | Gantt | View shown first (Gantt, List, Kanban, Dashboard, or Portfolio). A viewer's remembered choice or a shared link takes priority |
 | Default zoom | Week | Gantt zoom shown first (Day, Week, Month, or Quarter) |
+| Default Portfolio layout | Cards | Portfolio layout shown first (Cards or Timeline). A viewer's remembered choice takes priority |
+| Default color coding / header color / bar style | By Phase / Dark / Gradient | Starting Gantt display options. A viewer's own changes in the Options panel take priority |
+| Date format | Jan 5, 2026 | How dates are written everywhere: Jan 5, 2026; 5 Jan 2026; MM/DD/YYYY; DD/MM/YYYY; YYYY-MM-DD; or match the page language |
 | Working calendar | Mon–Fri | Toggle each weekday as a working day, and list holidays (one `yyyy-MM-dd` date per line) |
 
 All other configuration (projects, tasks, colors, display settings) is managed through the web part UI itself.

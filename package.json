@@ -1,6 +1,6 @@
 {
   "name": "sharepoint-smart-gantt-chart",
-  "version": "1.6.1",
+  "version": "1.7.0",
   "private": true,
   "license": "MIT",
   "engines": {
@@ -12,6 +12,7 @@
     "workbench": "gulp clean && gulp serve",
     "clean": "gulp clean",
     "test": "gulp test",
+    "test:unit": "node tests/run.js",
     "ship": "gulp clean && gulp bundle --ship && gulp package-solution --ship",
     "serve": "gulp serve",
     "trust-dev-cert": "gulp trust-dev-cert"

@@ -6,13 +6,19 @@ import {
 } from 'date-fns';
 import * as strings from 'SmartGanttWebPartStrings';
 import {
-  IProject, ITask, IProjectTaskStats, IGanttDisplaySettings, STATUS_COLORS, PRIORITY_COLORS,
+  IProject, ITask, IProjectTaskStats, IGanttDisplaySettings, ProjectStatus, STATUS_COLORS, PRIORITY_COLORS,
   HEADER_THEME_COLORS, phaseColor,
 } from '../models';
+import { getProjectStatusLabel } from '../utils/taskDisplayUtils';
 import { computeTaskHealth, healthColor, healthLabel } from '../utils/healthUtils';
 import { serializeDependencies } from '../utils/dependencyUtils';
-import { parseDateOnly, formatDateOnly, todayLocalMidnight, dateToDateOnlyString as dateOnlyString } from '../utils/dateUtils';
+import { parseDateOnly, todayLocalMidnight, dateToDateOnlyString as dateOnlyString, formatDisplayDate, formatDataDateOnly } from '../utils/dateUtils';
+import { formatFullDate, formatShortDate } from '../utils/dateFormat';
 import { formatString } from '../components/localeUtils';
+import {
+  ISlideGeometry, TimelineGroupBy, buildTimelineRows, computeAxis, axisPercent, groupTimelineRows, layoutSlideRows,
+  monthLabelStep, planMonthLabels, slideX,
+} from '../utils/portfolioTimeline';
 
 // Strip characters that are invalid in file names (project titles can contain
 // anything).
@@ -85,7 +91,7 @@ const TASK_EXPORT_HEADERS = [
 ];
 
 export function exportTasksToExcel(project: IProject, tasks: ITask[]): void {
-  const fmt = (d: string): string => formatDateOnly(d, 'MM/dd/yyyy', '');
+  const fmt = (d: string): string => formatDataDateOnly(d, '');
 
   const rows = tasks.map(t => ({
     [strings.Export_ColTaskName]: t.title,
@@ -228,7 +234,7 @@ export function renderGanttSVG(
   const projectWeekStart = startOfWeek(projectStart, { weekStartsOn: 1 });
 
   const getWeekLabel = (weekStartDate: Date): string => {
-    if (settings.weekLabel === 'dates') return format(weekStartDate, 'MMM d');
+    if (settings.weekLabel === 'dates') return formatShortDate(weekStartDate);
     if (settings.weekLabel === 'project') {
       const diff = differenceInCalendarDays(weekStartDate, projectWeekStart);
       const wn = Math.floor(diff / 7) + 1;
@@ -357,27 +363,54 @@ export function renderGanttSVG(
 
     // Right panel row line
     bars.push(`<line x1="${LEFT_W}" y1="${y0 + ROW_H}" x2="${LEFT_W + timelineW}" y2="${y0 + ROW_H}" stroke="#F3F2F1" stroke-width="1"/>`);
+  });
 
-    // Dependency arrows
-    if (settings.showDependencies) {
+  // Dependency arrows: same right-angle routing as the web part, honoring link types (FS/SS/FF/SF).
+  if (settings.showDependencies) {
+    const MILESTONE_HALF = 9;
+    const edgeX = (t: ITask, side: 'start' | 'end'): number | null => {
+      const sd = parseDateOnly(t.startDate);
+      const ed = parseDateOnly(t.dueDate);
+      if (!sd || !ed) return null;
+      if (t.isMilestone) return LEFT_W + dateToX(sd) + DAY_W / 2 + (side === 'start' ? -MILESTONE_HALF : MILESTONE_HALF);
+      const bx0 = LEFT_W + dateToX(sd);
+      return side === 'start' ? bx0 : bx0 + Math.max(4, (differenceInCalendarDays(ed, sd) + 1) * DAY_W);
+    };
+    const pad = Math.min(14, Math.max(8, DAY_W * 0.5));
+    visRows.forEach((row, i) => {
+      if (row.type !== 'task' || !row.task) return;
+      const task = row.task;
       task.dependencies.forEach(depId => {
         const depIdx = taskIndexMap.get(depId);
         if (depIdx === undefined) return;
         const depTask = visRows[depIdx]?.task;
         if (!depTask) return;
-        const depEnd = parseDateOnly(depTask.dueDate);
-        if (!depEnd) return;
-        const fromX = LEFT_W + dateToX(depEnd) + DAY_W;
-        const fromY = TITLE_H + HEADER_H + depIdx * ROW_H + ROW_H / 2;
-        const toX = bx;
-        const toY = y0 + ROW_H / 2;
-        const midX = fromX + (toX - fromX) / 2;
-        arrows.push(
-          `<path d="M${fromX} ${fromY} C${midX} ${fromY},${midX} ${toY},${toX} ${toY}" fill="none" stroke="#8A8886" stroke-width="1.5" marker-end="url(#arr)"/>`
-        );
+        const link = (task.dependencyLinks && task.dependencyLinks[depId]) || { type: 'FS' };
+        const fromSide = link.type === 'FS' || link.type === 'FF' ? 'end' : 'start';
+        const toSide = link.type === 'FS' || link.type === 'SS' ? 'start' : 'end';
+        const fx = edgeX(depTask, fromSide);
+        const tx = edgeX(task, toSide);
+        if (fx === null || tx === null) return;
+        const fdir = fromSide === 'end' ? 1 : -1;
+        const tdir = toSide === 'start' ? -1 : 1;   // side of the target bar the arrow approaches from
+        const ax = tx + tdir * 2;
+        const fy = TITLE_H + HEADER_H + depIdx * ROW_H + ROW_H / 2;
+        const ty = TITLE_H + HEADER_H + i * ROW_H + ROW_H / 2;
+        let d: string;
+        if (fdir === 1 && tdir === -1 && ax >= fx + pad) {
+          const midX = fx + (ax - fx) / 2;
+          d = `M${fx} ${fy} H${midX} V${ty} H${ax}`;
+        } else {
+          // Run along the gap between rows so the line never crosses a bar.
+          const p1 = fx + fdir * pad;
+          const q1 = ax + tdir * pad;
+          const midY = ty >= fy ? fy + ROW_H * 0.5 : fy - ROW_H * 0.5;
+          d = `M${fx} ${fy} H${p1} V${midY} H${q1} V${ty} H${ax}`;
+        }
+        arrows.push(`<path d="${d}" fill="none" stroke="#8A8886" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#arr)"/>`);
       });
-    }
-  });
+    });
+  }
 
   // Divider line between left panel and timeline
   const dividerLine = `<line x1="${LEFT_W}" y1="${TITLE_H}" x2="${LEFT_W}" y2="${totalH}" stroke="#EDEBE9" stroke-width="2"/>`;
@@ -393,7 +426,7 @@ export function renderGanttSVG(
   <rect width="${totalW}" height="${TITLE_H}" fill="${projectColorSafe}"/>
   <circle cx="24" cy="${TITLE_H / 2}" r="7" fill="white" opacity="0.25"/>
   <text x="38" y="${TITLE_H / 2 + 6}" font-size="17" font-weight="700" fill="white">${escXml(project.title)}</text>
-  <text x="${totalW - 12}" y="${TITLE_H / 2 + 5}" font-size="11" fill="rgba(255,255,255,0.7)" text-anchor="end">${escXml(formatString(strings.Export_ExportedDateLabel, { date: format(today, 'MMM d, yyyy') }))}</text>
+  <text x="${totalW - 12}" y="${TITLE_H / 2 + 5}" font-size="11" fill="rgba(255,255,255,0.7)" text-anchor="end">${escXml(formatString(strings.Export_ExportedDateLabel, { date: formatFullDate(today) }))}</text>
 
   <!-- ── Left panel header ─────────────────────────────────────────── -->
   <rect y="${TITLE_H}" width="${LEFT_W}" height="${HEADER_H}" fill="${theme.bg}"/>
@@ -457,7 +490,7 @@ export function downloadPNG(svgString: string, filename: string, scale: number =
 // x 3px x 2 scale ~= 17,400px), silently producing a null/blank image.
 const MAX_CANVAS_DIMENSION = 16000;
 
-// Shared SVG→canvas helper used by both downloadPNG and svgToPngDataUrl.
+// Shared SVG→canvas helper used by downloadPNG and the PowerPoint export.
 function svgToCanvas(svgString: string, scale: number): Promise<HTMLCanvasElement> {
   return new Promise((resolve, reject) => {
     const blob = new Blob([svgString], { type: 'image/svg+xml' });
@@ -489,10 +522,6 @@ function svgToCanvas(svgString: string, scale: number): Promise<HTMLCanvasElemen
   });
 }
 
-function svgToPngDataUrl(svgString: string, scale: number = 2): Promise<string> {
-  return svgToCanvas(svgString, scale).then(canvas => canvas.toDataURL('image/png'));
-}
-
 // PowerPoint wants 'RRGGBB' with no '#'; validated so a stray value can't corrupt the XML.
 function hex(color: string): string {
   return safeColor(color).slice(1).toUpperCase();
@@ -504,10 +533,11 @@ export async function exportToPowerPoint(
   settings: IGanttDisplaySettings
 ): Promise<void> {
   const today = new Date();
-  const fmt = (d: string): string => formatDateOnly(d, 'MMM d, yyyy');
+  const fmt = (d: string): string => formatDisplayDate(d);
   const projectColor = hex(project.color);
 
-  const ganttDataUrl = await svgToPngDataUrl(renderGanttSVG(project, tasks, settings), 2);
+  const ganttCanvas = await svgToCanvas(renderGanttSVG(project, tasks, settings), 2);
+  const ganttDataUrl = ganttCanvas.toDataURL('image/png');
 
   // Compute summary stats
   const totalCount = tasks.length;
@@ -708,11 +738,20 @@ export async function exportToPowerPoint(
     fontSize: 13, color: 'FFFFFF', align: 'right', valign: 'middle', transparency: 35,
   });
 
-  if (ganttDataUrl) {
+  if (ganttDataUrl && ganttCanvas.width > 0 && ganttCanvas.height > 0) {
+    // Fit inside the slide area keeping the chart's aspect ratio, centered. (PptxGenJS's own
+    // "contain" sizing assumes the given w/h is the image's native shape, so passing the
+    // box there stretched the chart to fill it.)
+    const BOX = { x: 0.1, y: 0.95, w: 13.13, h: 6.45 };
+    const fit = Math.min(BOX.w / ganttCanvas.width, BOX.h / ganttCanvas.height);
+    const iw = ganttCanvas.width * fit;
+    const ih = ganttCanvas.height * fit;
     gantt.addImage({
       data: ganttDataUrl,
-      x: 0.1, y: 0.95, w: 13.13, h: 6.45,
-      sizing: { type: 'contain', w: 13.13, h: 6.45 },
+      x: BOX.x + (BOX.w - iw) / 2,
+      y: BOX.y + (BOX.h - ih) / 2,
+      w: iw,
+      h: ih,
     });
   }
 
@@ -938,7 +977,7 @@ export function exportPortfolioToExcel(
   projects: IProject[],
   statsMap: Map<number, IProjectTaskStats> | null
 ): void {
-  const fmt = (d: string): string => formatDateOnly(d, 'MM/dd/yyyy', '');
+  const fmt = (d: string): string => formatDataDateOnly(d, '');
   const rows = portfolioRows(projects, statsMap, fmt);
 
   // json_to_sheet([]) has no header row at all, so with no projects the file
@@ -961,7 +1000,7 @@ export async function exportPortfolioToPowerPoint(
   statsMap: Map<number, IProjectTaskStats> | null
 ): Promise<void> {
   const today = new Date();
-  const fmt = (d: string): string => formatDateOnly(d, 'MMM d, yyyy');
+  const fmt = (d: string): string => formatDisplayDate(d);
   const ACCENT = '0078D4';
 
   // Aggregate health counts
@@ -1072,7 +1111,7 @@ export async function exportPortfolioToPowerPoint(
       x: 0.4, y: 0, w: 9, h: 0.75,
       fontSize: 20, color: 'FFFFFF', bold: true, valign: 'middle',
     });
-    table.addText(`${formatString(strings.Export_ProjectsCountLine, { count: projects.length })}  ·  ${format(today, 'MMM d, yyyy')}`, {
+    table.addText(`${formatString(strings.Export_ProjectsCountLine, { count: projects.length })}  ·  ${formatFullDate(today)}`, {
       x: 0, y: 0, w: 13.0, h: 0.75,
       fontSize: 12, color: 'FFFFFF', align: 'right', valign: 'middle', transparency: 35,
     });
@@ -1087,7 +1126,276 @@ export async function exportPortfolioToPowerPoint(
     });
   }
 
+  addPortfolioTimelineSlides(pptx, projects, statsMap, ACCENT);
+
   await pptx.writeFile({ fileName: strings.Export_PortfolioReportFileName });
+}
+
+/**
+ * Adds the portfolio timeline slides (one shared date axis, paginated 12
+ * projects per slide, same layout code as the on-screen view). Returns the
+ * number of slides added (0 when no project has any dates).
+ */
+export function addPortfolioTimelineSlides(
+  pptx: PptxGenJS,
+  projects: IProject[],
+  statsMap: Map<number, IProjectTaskStats> | null,
+  ACCENT: string
+): number {
+  const todayMidnight = todayLocalMidnight();
+  const tlRows = buildTimelineRows(projects, statsMap, todayMidnight);
+  const tlAxis = computeAxis(tlRows);
+  if (!tlAxis) return 0;
+  const TL_ROWS_PER_SLIDE = 12;
+  const geo: ISlideGeometry = { trackX: 3.5, trackW: 9.4, firstRowY: 1.45, rowH: 0.4 };
+  const hex = (c: string | undefined): string => (c && /^#[0-9a-fA-F]{6}$/.test(c) ? c.slice(1) : ACCENT);
+  const labelPlan = planMonthLabels(tlAxis.months, monthLabelStep(tlAxis.months.length, 'fit'));
+  const tlPages = Math.ceil(tlRows.length / TL_ROWS_PER_SLIDE);
+
+  for (let page = 0; page < tlPages; page++) {
+    const slide = pptx.addSlide();
+    slide.background = { color: 'FFFFFF' };
+    slide.addShape(pptx.ShapeType.rect, { x: 0, y: 0, w: 13.33, h: 0.75, fill: { color: ACCENT }, line: { color: ACCENT, width: 0 } });
+    slide.addText(tlPages > 1 ? `${strings.Export_PortfolioTimelineHeader} (${page + 1}/${tlPages})` : strings.Export_PortfolioTimelineHeader, {
+      x: 0.4, y: 0, w: 9, h: 0.75, fontSize: 20, color: 'FFFFFF', bold: true, valign: 'middle',
+    });
+
+    const placed = layoutSlideRows(tlRows.slice(page * TL_ROWS_PER_SLIDE, (page + 1) * TL_ROWS_PER_SLIDE), tlAxis, geo);
+    const bottom = geo.firstRowY + Math.max(1, placed.length) * geo.rowH;
+
+    // Month gridlines + labels
+    tlAxis.months.forEach((m, i) => {
+      const x = slideX(tlAxis, geo, m.date);
+      slide.addShape(pptx.ShapeType.rect, { x, y: 1.0, w: 0.005, h: bottom - 1.0, fill: { color: 'EDEBE9' }, line: { color: 'EDEBE9', width: 0 } });
+      if (labelPlan[i] !== 'none') {
+        slide.addText(format(m.date, labelPlan[i] === 'monthYear' ? 'MMM yyyy' : 'MMM'), {
+          x: x + 0.02, y: 1.0, w: 1.1, h: 0.3, fontSize: 8, color: '605E5C', valign: 'middle',
+        });
+      }
+    });
+
+    placed.forEach(({ row, y, bar, planned, markers }) => {
+      const color = hex(row.project.color);
+      slide.addShape(pptx.ShapeType.rect, { x: 0.3, y: y + 0.04, w: 0.05, h: geo.rowH - 0.08, fill: { color }, line: { color, width: 0 } });
+      slide.addText(row.project.title, {
+        x: 0.42, y, w: 2.95, h: geo.rowH, fontSize: 10, bold: true, color: '323130', valign: 'middle', fit: 'shrink',
+      });
+      if (planned) {
+        slide.addShape(pptx.ShapeType.rect, {
+          x: planned.x, y: y + 0.05, w: planned.w, h: geo.rowH - 0.1,
+          fill: { color: 'FFFFFF', transparency: 100 }, line: { color, width: 0.75, dashType: 'dash' },
+        });
+      }
+      if (bar) {
+        slide.addShape(pptx.ShapeType.rect, { x: bar.x, y: y + 0.1, w: bar.w, h: geo.rowH - 0.2, fill: { color, transparency: 75 }, line: { color, width: 0 } });
+        if (bar.progressW > 0) {
+          slide.addShape(pptx.ShapeType.rect, { x: bar.x, y: y + 0.1, w: bar.progressW, h: geo.rowH - 0.2, fill: { color }, line: { color, width: 0 } });
+        }
+      } else {
+        slide.addText(row.failed ? strings.Export_UnavailableLabel : strings.Portfolio_Timeline_NoDates, {
+          x: geo.trackX + 0.05, y, w: 3, h: geo.rowH, fontSize: 9, color: '605E5C', valign: 'middle',
+        });
+      }
+      markers.forEach(({ x, cluster }) => {
+        const line = cluster.overdue ? 'D13438' : color;
+        const fill = cluster.done ? color : cluster.overdue ? 'FDF3F4' : 'FFFFFF';
+        slide.addShape(pptx.ShapeType.diamond, { x: x - 0.09, y: y + geo.rowH / 2 - 0.09, w: 0.18, h: 0.18, fill: { color: fill }, line: { color: line, width: 1.25 } });
+      });
+    });
+
+    // Today line
+    if (todayMidnight >= tlAxis.first && todayMidnight <= tlAxis.last) {
+      const x = slideX(tlAxis, geo, todayMidnight, 0.5);
+      slide.addShape(pptx.ShapeType.rect, { x, y: 1.0, w: 0.02, h: bottom - 1.0, fill: { color: 'D13438' }, line: { color: 'D13438', width: 0 } });
+    }
+
+    // Legend
+    const ly = Math.min(6.85, bottom + 0.2);
+    const legend: Array<{ label: string; fill: string; line: string }> = [
+      { label: strings.Portfolio_Timeline_MilestoneLegend, fill: 'FFFFFF', line: '605E5C' },
+      { label: strings.Portfolio_Timeline_MilestoneDoneLegend, fill: '605E5C', line: '605E5C' },
+      { label: strings.Portfolio_Timeline_MilestoneOverdueLegend, fill: 'FDF3F4', line: 'D13438' },
+    ];
+    legend.forEach((l, i) => {
+      const lx = 0.4 + i * 2.6;
+      slide.addShape(pptx.ShapeType.diamond, { x: lx, y: ly + 0.05, w: 0.16, h: 0.16, fill: { color: l.fill }, line: { color: l.line, width: 1.25 } });
+      slide.addText(l.label, { x: lx + 0.22, y: ly, w: 2.2, h: 0.26, fontSize: 9, color: '605E5C', valign: 'middle' });
+    });
+  }
+  return tlPages;
+}
+
+// ─── Portfolio timeline as an image / printable page ──────────────────────────
+
+const PT_TODAY_COLOR = '#8A3FBF';
+const PT_OVERDUE_COLOR = '#D13438';
+
+/**
+ * Renders the portfolio timeline as a standalone SVG (for PNG download and
+ * print / Save as PDF). Uses the same row, axis and grouping logic as the
+ * on-screen timeline. Returns null when no project has any dates.
+ */
+export function renderPortfolioTimelineSVG(
+  projects: IProject[],
+  statsMap: Map<number, IProjectTaskStats> | null,
+  groupBy: TimelineGroupBy = 'none',
+): string | null {
+  const today = todayLocalMidnight();
+  const rows = buildTimelineRows(projects, statsMap, today);
+  const axis = computeAxis(rows);
+  if (!axis) return null;
+
+  const LABEL_W = 250, TRACK_W = 1050, TITLE_H = 48, AXIS_H = 32, ROW_H = 36, GROUP_H = 26, LEGEND_H = 44, MIN_BAR = 6;
+  const totalW = LABEL_W + TRACK_W;
+  const lang = typeof document !== 'undefined' && document.documentElement ? document.documentElement.lang : '';
+  const intl = (o: Intl.DateTimeFormatOptions): ((d: Date) => string) => {
+    let f: Intl.DateTimeFormat;
+    try { f = new Intl.DateTimeFormat(lang || undefined, o); } catch { f = new Intl.DateTimeFormat(undefined, o); }
+    return d => f.format(d);
+  };
+  const fmtMonth = intl({ month: 'short' });
+  const fmtMonthYear = intl({ month: 'short', year: 'numeric' });
+  const fmtDate = formatFullDate;   // follows the configured date format
+
+  const X = (d: Date, dayOffset: number = 0): number => LABEL_W + (axisPercent(axis, d, dayOffset) / 100) * TRACK_W;
+  const groups = groupTimelineRows(rows, groupBy);
+  const groupName = (key: string): string => {
+    if (groupBy === 'status') return getProjectStatusLabel(key as ProjectStatus);
+    if (groupBy === 'health') return key === 'unknown' ? strings.Portfolio_StatsUnavailable : healthLabel(key as 'on-track');
+    return key || strings.Portfolio_Timeline_GroupUnassigned;
+  };
+
+  // Vertical layout
+  let bodyH = 0;
+  groups.forEach(g => { bodyH += (groupBy !== 'none' ? GROUP_H : 0) + g.rows.length * ROW_H; });
+  const bodyTop = TITLE_H + AXIS_H;
+  const totalH = bodyTop + bodyH + LEGEND_H;
+
+  const labelPlan = planMonthLabels(axis.months, monthLabelStep(axis.months.length, 'fit'));
+  const grid: string[] = [];
+  const header: string[] = [];
+  axis.months.forEach((m, i) => {
+    const x = X(m.date);
+    grid.push(`<line x1="${x}" y1="${bodyTop}" x2="${x}" y2="${bodyTop + bodyH}" stroke="#F3F2F1" stroke-width="1"/>`);
+    header.push(`<line x1="${x}" y1="${TITLE_H}" x2="${x}" y2="${bodyTop}" stroke="#EDEBE9" stroke-width="1"/>`);
+    if (labelPlan[i] !== 'none') {
+      header.push(`<text x="${x + 4}" y="${TITLE_H + 21}" font-size="11" fill="#605E5C">${escXml(labelPlan[i] === 'monthYear' ? fmtMonthYear(m.date) : fmtMonth(m.date))}</text>`);
+    }
+  });
+
+  const body: string[] = [];
+  let y = bodyTop;
+  groups.forEach(g => {
+    if (groupBy !== 'none') {
+      body.push(
+        `<rect x="0" y="${y}" width="${totalW}" height="${GROUP_H}" fill="#F3F2F1"/>`,
+        `<text x="12" y="${y + 17}" font-size="12" font-weight="700" fill="#1B1B1B">${escXml(formatString(strings.Portfolio_Timeline_GroupHeader, { name: groupName(g.key), count: g.rows.length }))}</text>`,
+      );
+      y += GROUP_H;
+    }
+    g.rows.forEach(row => {
+      const color = safeColor(row.project.color);
+      const cy = y + ROW_H / 2;
+      body.push(
+        `<line x1="0" y1="${y + ROW_H}" x2="${totalW}" y2="${y + ROW_H}" stroke="#F3F2F1" stroke-width="1"/>`,
+        `<rect x="0" y="${y}" width="4" height="${ROW_H}" fill="${color}"/>`,
+        `<text x="14" y="${cy + 4}" font-size="13" font-weight="600" fill="#1B1B1B">${escXml(row.project.title.length > 30 ? row.project.title.substring(0, 29) + '…' : row.project.title)}</text>`,
+      );
+      const showBar = !!row.start && !!row.end && !row.failed;
+      if (showBar && row.start && row.end) {
+        if (row.plannedStart && row.plannedEnd) {
+          const px = Math.min(X(row.plannedStart), totalW - MIN_BAR);
+          body.push(`<rect x="${px}" y="${cy - 14}" width="${Math.max(MIN_BAR, X(row.plannedEnd, 1) - px)}" height="28" rx="6" fill="none" stroke="${color}" stroke-width="2" stroke-dasharray="5,3"/>`);
+        }
+        const bx = Math.min(X(row.start), totalW - MIN_BAR);
+        const bw = Math.max(MIN_BAR, X(row.end, 1) - bx);
+        const pct = row.stats ? Math.max(0, Math.min(100, row.stats.overallPct)) : 0;
+        if (bw >= 14) {
+          body.push(
+            `<rect x="${bx}" y="${cy - 8}" width="${bw}" height="16" rx="4" fill="${color}" fill-opacity="0.3" stroke="${color}" stroke-width="1"/>`,
+            pct > 0 ? `<rect x="${bx}" y="${cy - 8}" width="${(bw * pct) / 100}" height="16" rx="4" fill="${color}"/>` : '',
+          );
+        } else {
+          body.push(`<rect x="${bx}" y="${cy - 8}" width="${bw}" height="16" rx="3" fill="${color}"/>`);
+        }
+      } else {
+        body.push(`<text x="${LABEL_W + 8}" y="${cy + 4}" font-size="11" fill="#605E5C">${escXml(row.failed ? strings.Portfolio_Timeline_NoStats : strings.Portfolio_Timeline_NoDates)}</text>`);
+      }
+      if (!row.failed) {
+        row.milestones.forEach(c => {
+          const mx = X(c.date, 0.5);
+          const fill = c.done ? color : c.overdue ? PT_OVERDUE_COLOR : '#ffffff';
+          const stroke = c.overdue && !c.done ? PT_OVERDUE_COLOR : color;
+          body.push(`<polygon points="${mx},${cy - 8} ${mx + 8},${cy} ${mx},${cy + 8} ${mx - 8},${cy}" fill="${fill}" stroke="${stroke}" stroke-width="2"/>`);
+          if (c.overdue && !c.done) body.push(`<text x="${mx}" y="${cy + 3.5}" font-size="10" font-weight="800" fill="#fff" text-anchor="middle">!</text>`);
+          if (c.items.length > 1) {
+            body.push(
+              `<rect x="${mx + 5}" y="${cy - 15}" width="14" height="14" rx="7" fill="#fff" stroke="${stroke}" stroke-width="1"/>`,
+              `<text x="${mx + 12}" y="${cy - 5}" font-size="10" font-weight="700" fill="#1B1B1B" text-anchor="middle">${c.items.length}</text>`,
+            );
+          }
+        });
+      }
+      y += ROW_H;
+    });
+  });
+
+  // Today line + flag
+  const todayParts: string[] = [];
+  if (today >= axis.first && today <= axis.last) {
+    const tx = X(today, 0.5);
+    todayParts.push(
+      `<line x1="${tx}" y1="${bodyTop}" x2="${tx}" y2="${bodyTop + bodyH}" stroke="${PT_TODAY_COLOR}" stroke-width="2"/>`,
+      `<rect x="${tx - 22}" y="${TITLE_H + 3}" width="44" height="14" rx="7" fill="${PT_TODAY_COLOR}"/>`,
+      `<text x="${tx}" y="${TITLE_H + 13.5}" font-size="10" font-weight="600" fill="#fff" text-anchor="middle">${escXml(strings.Portfolio_TodayTooltip)}</text>`,
+    );
+  }
+
+  // Legend
+  const ly = bodyTop + bodyH + 24;
+  const legendItems: Array<{ label: string; draw: (x: number) => string }> = [
+    { label: strings.Portfolio_Timeline_MilestoneLegend, draw: x => `<polygon points="${x + 6},${ly - 6} ${x + 12},${ly} ${x + 6},${ly + 6} ${x},${ly}" fill="#fff" stroke="#605E5C" stroke-width="2"/>` },
+    { label: strings.Portfolio_Timeline_MilestoneDoneLegend, draw: x => `<polygon points="${x + 6},${ly - 6} ${x + 12},${ly} ${x + 6},${ly + 6} ${x},${ly}" fill="#605E5C" stroke="#605E5C" stroke-width="2"/>` },
+    { label: strings.Portfolio_Timeline_MilestoneOverdueLegend, draw: x => `<polygon points="${x + 6},${ly - 6} ${x + 12},${ly} ${x + 6},${ly + 6} ${x},${ly}" fill="${PT_OVERDUE_COLOR}" stroke="${PT_OVERDUE_COLOR}" stroke-width="2"/><text x="${x + 6}" y="${ly + 3}" font-size="8" font-weight="800" fill="#fff" text-anchor="middle">!</text>` },
+    { label: strings.Portfolio_Timeline_PlannedLegend, draw: x => `<rect x="${x}" y="${ly - 5}" width="18" height="10" rx="3" fill="none" stroke="#605E5C" stroke-width="2" stroke-dasharray="4,2"/>` },
+    { label: strings.Portfolio_TodayTooltip, draw: x => `<line x1="${x + 4}" y1="${ly - 6}" x2="${x + 4}" y2="${ly + 6}" stroke="${PT_TODAY_COLOR}" stroke-width="2"/>` },
+  ];
+  let lx = 14;
+  const legend = legendItems.map(it => {
+    const out = `${it.draw(lx)}<text x="${lx + 24}" y="${ly + 4}" font-size="11" fill="#605E5C">${escXml(it.label)}</text>`;
+    lx += 24 + it.label.length * 6.2 + 22;
+    return out;
+  }).join('');
+
+  const accent = '#0078D4';
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${totalW}" height="${totalH}" style="background:white;font-family:'Segoe UI',Arial,sans-serif">
+  <rect width="${totalW}" height="${TITLE_H}" fill="${accent}"/>
+  <text x="16" y="${TITLE_H / 2 + 6}" font-size="18" font-weight="700" fill="white">${escXml(strings.Export_PortfolioTimelineHeader)}</text>
+  <text x="${totalW - 12}" y="${TITLE_H / 2 + 5}" font-size="11" fill="rgba(255,255,255,0.8)" text-anchor="end">${escXml(formatString(strings.Export_ExportedDateLabel, { date: fmtDate(today) }))}</text>
+  <rect x="0" y="${TITLE_H}" width="${totalW}" height="${AXIS_H}" fill="#FAF9F8"/>
+  <text x="14" y="${TITLE_H + 21}" font-size="12" font-weight="600" fill="#605E5C">${escXml(strings.Portfolio_Timeline_ProjectColumn)}</text>
+  <line x1="0" y1="${bodyTop}" x2="${totalW}" y2="${bodyTop}" stroke="#EDEBE9" stroke-width="1"/>
+  ${header.join('')}
+  ${grid.join('')}
+  ${body.join('')}
+  ${todayParts.join('')}
+  ${legend}
+</svg>`;
+}
+
+/** Opens the SVG in a clean window and calls the browser print dialog (which offers "Save as PDF"). Returns false if the pop-up was blocked. */
+export function printSvg(svg: string, title: string): boolean {
+  const w = window.open('', '_blank');
+  if (!w) return false;
+  w.document.title = title;
+  const style = w.document.createElement('style');
+  style.textContent = '@page { size: landscape; margin: 10mm; } body { margin: 0; font-family: "Segoe UI", sans-serif; } svg { max-width: 100%; height: auto; }';
+  w.document.head.appendChild(style);
+  w.document.body.innerHTML = svg;
+  w.focus();
+  // Give the SVG a beat to lay out before the dialog snapshots it.
+  setTimeout(() => { w.print(); }, 300);
+  return true;
 }
 
 // ─── CSV / iCalendar exports ──────────────────────────────────────────────────

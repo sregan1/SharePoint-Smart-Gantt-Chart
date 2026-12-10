@@ -2,7 +2,7 @@ import * as React from 'react';
 import { differenceInCalendarDays } from 'date-fns';
 import { ITask, STATUS_COLORS } from '../../models';
 import { computeTaskHealth } from '../../utils/healthUtils';
-import { formatDateOnly, parseDateOnly } from '../../utils/dateUtils';
+import { parseDateOnly, formatDisplayDate } from '../../utils/dateUtils';
 import { HealthBadge } from '../common/HealthBadge';
 import * as strings from 'SmartGanttWebPartStrings';
 import { formatString } from '../localeUtils';
@@ -57,7 +57,7 @@ export const GanttTooltip: React.FC<IGanttTooltipProps> = ({ apiRef, showHealthB
       <div className={styles.tooltipRow}>
         <span>📅</span>
         <span>
-          {formatDateOnly(task.startDate, 'MMM d, yyyy')} → {formatDateOnly(task.dueDate, 'MMM d, yyyy')}
+          {formatDisplayDate(task.startDate)} → {formatDisplayDate(task.dueDate)}
         </span>
       </div>
       <div className={styles.tooltipRow}>
@@ -90,8 +90,8 @@ export const GanttTooltip: React.FC<IGanttTooltipProps> = ({ apiRef, showHealthB
             <span>📐</span>
             <span>
               {formatString(strings.Gantt_BaselineTooltip, {
-                start: formatDateOnly(task.baselineStart, 'MMM d, yyyy'),
-                due: formatDateOnly(task.baselineDue, 'MMM d, yyyy'),
+                start: formatDisplayDate(task.baselineStart),
+                due: formatDisplayDate(task.baselineDue),
               })}
             </span>
           </div>

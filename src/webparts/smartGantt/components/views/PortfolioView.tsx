@@ -5,9 +5,13 @@ import * as strings from 'SmartGanttWebPartStrings';
 import { formatString } from '../localeUtils';
 import { IProject, IProjectTaskStats, IWorkingCalendar, PROJECT_STATUS_COLORS, PROJECT_STATUS_LIGHT_COLORS, PROJECT_STATUS_OPTIONS } from '../../models';
 import { HealthBadge } from '../common/HealthBadge';
-import { ProjectHealth } from '../../models';
-import { parseDateOnly, formatDateOnly, todayLocalMidnight } from '../../utils/dateUtils';
+import { parseDateOnly, todayLocalMidnight, formatDisplayDate } from '../../utils/dateUtils';
 import { getProjectStatusLabel } from '../../utils/taskDisplayUtils';
+import { healthLabel } from '../../utils/healthUtils';
+import {
+  HealthFilter, HEALTH_FILTER_OPTIONS, HEALTH_ORDER, TimelineGroupBy, TimelineZoom,
+  TIMELINE_GROUP_BY_OPTIONS, TIMELINE_ZOOM_OPTIONS, matchesHealthFilter,
+} from '../../utils/portfolioTimeline';
 import { onActivate } from '../common/a11y';
 import { readStored, writeStored } from '../common/storage';
 import { SHARED_VIEW_CSS } from '../common/theme';
@@ -19,9 +23,14 @@ export interface IPortfolioViewProps {
   projects: IProject[];
   statsMap: Map<number, IProjectTaskStats> | null;
   loading: boolean;
-  onSelectProject: (project: IProject) => void;
+  /** `focusDate` (yyyy-MM-dd) asks the Gantt to scroll to that day; set when a timeline milestone is clicked. */
+  onSelectProject: (project: IProject, focusDate?: string) => void;
   onAddProject: () => void;
   onRefresh: () => void;
+  /** Reports the projects as currently filtered and sorted, plus the timeline grouping, so exports match what is on screen. */
+  onVisibleChange?: (projects: IProject[], groupBy: TimelineGroupBy) => void;
+  /** Layout shown until the viewer picks one (their choice is remembered afterwards). */
+  defaultLayout?: 'cards' | 'timeline';
   /** Accepted for parity with the other views; the portfolio has no date-based
    *  calendar logic of its own, so it is currently unused. */
   calendar?: IWorkingCalendar;
@@ -30,20 +39,21 @@ export interface IPortfolioViewProps {
 type SortKey = 'name' | 'health' | 'status' | 'completion' | 'start';
 type Layout = 'cards' | 'timeline';
 
-const HEALTH_ORDER: Record<ProjectHealth, number> = { overdue: 0, 'at-risk': 1, 'on-track': 2, complete: 3 };
-
 const PREFS_KEY = 'sg.portfolio.prefs';
 const SORT_KEYS: SortKey[] = ['name', 'health', 'status', 'completion', 'start'];
 
 interface IPortfolioPrefs {
   sortKey: SortKey;
   layout: Layout;
+  zoom: TimelineZoom;
+  groupBy: TimelineGroupBy;
+  health: HealthFilter;
   hideDone: boolean;
   search: string;
 }
 
 function formatDate(s: string): string {
-  return formatDateOnly(s, 'MMM d, yyyy');
+  return formatDisplayDate(s);
 }
 
 function initials(name: string): string {
@@ -268,7 +278,22 @@ const ProjectCard: React.FC<IProjectCardProps> = ({ project, stats, statsLoading
 
 // ─── Portfolio View ───────────────────────────────────────────────────────────
 
+/** A remembered layout wins; otherwise the page owner's default; otherwise cards. */
+function resolveLayout(
+  stored: unknown,
+  fallback: 'cards' | 'timeline' | undefined,
+  chosen: React.MutableRefObject<boolean>,
+): 'cards' | 'timeline' {
+  if (stored === 'timeline' || stored === 'cards') {
+    chosen.current = true;
+    return stored;
+  }
+  return fallback === 'timeline' ? 'timeline' : 'cards';
+}
+
 export const PortfolioView: React.FC<IPortfolioViewProps> = ({
+  onVisibleChange,
+  defaultLayout,
   projects,
   statsMap,
   loading,
@@ -276,21 +301,32 @@ export const PortfolioView: React.FC<IPortfolioViewProps> = ({
   onAddProject,
   onRefresh,
 }) => {
-  // Sort, search and the hide-finished toggle are remembered per viewer.
+  // Sort, search and the hide-finished toggle are remembered per viewer. The layout is only
+  // remembered once the viewer picks one, so the page owner's default keeps applying until then.
+  const layoutChosen = React.useRef<boolean>(false);
   const [prefs, setPrefs] = React.useState<IPortfolioPrefs>(() => {
     const stored = readStored<Partial<IPortfolioPrefs>>(PREFS_KEY, {});
     return {
       sortKey: stored.sortKey && SORT_KEYS.indexOf(stored.sortKey) !== -1 ? stored.sortKey : 'name',
-      layout: stored.layout === 'timeline' ? 'timeline' : 'cards',
+      layout: resolveLayout(stored.layout, defaultLayout, layoutChosen),
+      zoom: stored.zoom && TIMELINE_ZOOM_OPTIONS.indexOf(stored.zoom) !== -1 ? stored.zoom : 'fit',
+      groupBy: stored.groupBy && TIMELINE_GROUP_BY_OPTIONS.indexOf(stored.groupBy) !== -1 ? stored.groupBy : 'none',
+      health: stored.health && HEALTH_FILTER_OPTIONS.indexOf(stored.health) !== -1 ? stored.health : 'all',
       hideDone: !!stored.hideDone,
       search: typeof stored.search === 'string' ? stored.search : '',
     };
   });
-  const { sortKey, layout, hideDone, search } = prefs;
+  const { sortKey, layout, zoom, groupBy, health, hideDone, search } = prefs;
+
+  // The page owner changed the default layout: show it right away unless the viewer has picked one.
+  React.useEffect(() => {
+    if (!layoutChosen.current) setPrefs(prev => ({ ...prev, layout: defaultLayout === 'timeline' ? 'timeline' : 'cards' }));
+  }, [defaultLayout]);
   const updatePrefs = (patch: Partial<IPortfolioPrefs>): void => {
     setPrefs(prev => {
+      if (patch.layout) layoutChosen.current = true;
       const next = { ...prev, ...patch };
-      writeStored(PREFS_KEY, next);
+      writeStored(PREFS_KEY, layoutChosen.current ? next : { ...next, layout: undefined });
       return next;
     });
   };
@@ -300,14 +336,15 @@ export const PortfolioView: React.FC<IPortfolioViewProps> = ({
     const q = search.trim().toLowerCase();
     return projects.filter(p => {
       if (hideDone && (p.status === 'Completed' || p.status === 'Cancelled')) return false;
+      if (!matchesHealthFilter(health, statsMap ? statsMap.get(p.id) : undefined)) return false;
       if (!q) return true;
       return p.title.toLowerCase().indexOf(q) !== -1
         || (p.description || '').toLowerCase().indexOf(q) !== -1
         || (p.projectManager || '').toLowerCase().indexOf(q) !== -1
         || getProjectStatusLabel(p.status).toLowerCase().indexOf(q) !== -1;
     });
-  }, [projects, search, hideDone]);
-  const filtersActive = hideDone || !!search.trim();
+  }, [projects, search, hideDone, health, statsMap]);
+  const filtersActive = hideDone || health !== 'all' || !!search.trim();
 
   const sortedProjects = React.useMemo(() => {
     const list = [...filteredProjects];
@@ -346,6 +383,11 @@ export const PortfolioView: React.FC<IPortfolioViewProps> = ({
     }
   }, [filteredProjects, sortKey, statsMap]);
 
+  React.useEffect(() => {
+    if (onVisibleChange) onVisibleChange(sortedProjects, groupBy);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sortedProjects, groupBy]);
+
   // Aggregate health summary across all loaded stats
   const summary = React.useMemo(() => {
     if (!statsMap) return null;
@@ -359,6 +401,10 @@ export const PortfolioView: React.FC<IPortfolioViewProps> = ({
     });
     return { onTrack, atRisk, overdue, complete };
   }, [statsMap]);
+
+  // The timeline is drawn from stats (task dates, milestones). While the first
+  // load is still running it would flash "No dates" rows, so show the spinner only.
+  const timelineActive = layout === 'timeline' && !(loading && !statsMap);
 
   const sortOptions: { id: SortKey; label: string }[] = [
     { id: 'name', label: strings.Portfolio_SortAZ },
@@ -452,27 +498,37 @@ export const PortfolioView: React.FC<IPortfolioViewProps> = ({
             />
             {strings.View_Portfolio_HideDone}
           </label>
-          <span style={{ fontSize: 12, color: 'var(--neutralSecondary, #605E5C)' }}>{strings.Portfolio_SortLabel}</span>
-          {sortOptions.map(o => (
-            <button
-              key={o.id}
-              onClick={() => setSortKey(o.id)}
-              aria-pressed={sortKey === o.id}
+          <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, color: 'var(--neutralSecondary, #605E5C)' }}>
+            {strings.View_Portfolio_HealthFilterLabel}
+            <select
+              value={health}
+              onChange={e => updatePrefs({ health: e.target.value as HealthFilter })}
+              aria-label={strings.View_Portfolio_HealthFilterAriaLabel}
               style={{
-                padding: '4px 10px',
-                borderRadius: 4,
-                border: '1px solid',
-                borderColor: sortKey === o.id ? 'var(--themePrimary, #0078D4)' : 'var(--neutralLight, #EDEBE9)',
-                background: sortKey === o.id ? 'var(--themeLighterAlt, #EFF6FC)' : 'var(--white, #fff)',
-                color: sortKey === o.id ? 'var(--themePrimary, #0078D4)' : 'var(--neutralPrimary, #323130)',
-                fontSize: 12,
-                fontWeight: sortKey === o.id ? 600 : 400,
-                cursor: 'pointer',
+                padding: '4px 6px', borderRadius: 4, border: '1px solid var(--neutralQuaternary, #C8C6C4)', fontSize: 12,
+                background: 'var(--white, #fff)', color: 'var(--neutralPrimary, #323130)',
               }}
             >
-              {o.label}
-            </button>
-          ))}
+              {HEALTH_FILTER_OPTIONS.map(h => (
+                <option key={h} value={h}>
+                  {h === 'all' ? strings.View_Portfolio_HealthAll : h === 'attention' ? strings.View_Portfolio_HealthAttention : healthLabel(h)}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, color: 'var(--neutralSecondary, #605E5C)' }}>
+            {strings.Portfolio_SortLabel}
+            <select
+              value={sortKey}
+              onChange={e => setSortKey(e.target.value as SortKey)}
+              style={{
+                padding: '4px 6px', borderRadius: 4, border: '1px solid var(--neutralQuaternary, #C8C6C4)', fontSize: 12,
+                background: 'var(--white, #fff)', color: 'var(--neutralPrimary, #323130)',
+              }}
+            >
+              {sortOptions.map(o => <option key={o.id} value={o.id}>{o.label}</option>)}
+            </select>
+          </label>
 
           <button
             onClick={onRefresh}
@@ -493,8 +549,10 @@ export const PortfolioView: React.FC<IPortfolioViewProps> = ({
         </div>
       </div>
 
-      {/* Cards grid */}
-      <div style={{ flex: 1, overflowY: 'auto', padding: 20 }}>
+      {/* Cards grid / timeline. The timeline scrolls itself (so its header stays pinned), so the pane must not. */}
+      <div style={timelineActive
+        ? { flex: 1, minHeight: 0, overflow: 'hidden', padding: 20, display: 'flex', flexDirection: 'column' }
+        : { flex: 1, overflowY: 'auto', padding: 20 }}>
         {loading && !statsMap && (
           <div style={{ display: 'flex', justifyContent: 'center', padding: 40 }}>
             <Spinner size={SpinnerSize.large} label={strings.Portfolio_LoadingStats} />
@@ -521,7 +579,7 @@ export const PortfolioView: React.FC<IPortfolioViewProps> = ({
           <div style={{ textAlign: 'center', padding: 40, color: 'var(--neutralSecondary, #605E5C)', fontSize: 13 }}>
             <div style={{ marginBottom: 12 }}>{strings.View_Portfolio_NoMatches}</div>
             <button
-              onClick={() => updatePrefs({ search: '', hideDone: false })}
+              onClick={() => updatePrefs({ search: '', hideDone: false, health: 'all' })}
               style={{
                 padding: '4px 12px', borderRadius: 4, border: '1px solid var(--neutralQuaternary, #C8C6C4)',
                 background: 'var(--white, #fff)', color: 'var(--neutralPrimary, #323130)', fontSize: 12, cursor: 'pointer',
@@ -532,15 +590,19 @@ export const PortfolioView: React.FC<IPortfolioViewProps> = ({
           </div>
         )}
 
-        {filteredProjects.length > 0 && layout === 'timeline' && (
+        {timelineActive && filteredProjects.length > 0 && (
           <PortfolioTimeline
             projects={sortedProjects}
             statsMap={statsMap}
             onSelectProject={onSelectProject}
+            zoom={zoom}
+            onZoomChange={z => updatePrefs({ zoom: z })}
+            groupBy={groupBy}
+            onGroupByChange={g => updatePrefs({ groupBy: g })}
           />
         )}
 
-        {filteredProjects.length > 0 && layout === 'cards' && (
+        {layout === 'cards' && filteredProjects.length > 0 && (
           <div style={{
             display: 'grid',
             gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))',

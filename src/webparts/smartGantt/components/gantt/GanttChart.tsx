@@ -8,7 +8,8 @@ import {
   IProject, ITask, ZoomLevel, IGanttDisplaySettings, DEFAULT_GANTT_SETTINGS,
   HEADER_THEME_COLORS, IWorkingCalendar, DEFAULT_WORKING_CALENDAR,
 } from '../../models';
-import { parseDateOnly, formatDateOnly, dateToDateOnlyString, todayLocalMidnight } from '../../utils/dateUtils';
+import { parseDateOnly, dateToDateOnlyString, todayLocalMidnight, formatDisplayDate } from '../../utils/dateUtils';
+import { formatFullDate, formatShortDate } from '../../utils/dateFormat';
 import { computeCriticalPath, isWorkingDay } from '../../utils/scheduleUtils';
 import { formatDependencyLink } from '../../utils/dependencyUtils';
 import { canReorderOnto } from '../../utils/reorderUtils';
@@ -30,6 +31,8 @@ interface IGanttChartProps {
   zoomLevel: ZoomLevel;
   settings: IGanttDisplaySettings;
   scrollToToday: boolean;
+  /** yyyy-MM-dd to center in view on load / when it changes (portfolio milestone click). */
+  focusDate?: string | null;
   /** Working days + holidays: drives snapping, shading and keyboard moves. */
   calendar?: IWorkingCalendar;
   /** Custom day width (fit-to-project / Ctrl+wheel). Null/absent = use zoomLevel. */
@@ -220,6 +223,7 @@ export const GanttChart: React.FC<IGanttChartProps> = ({
   zoomLevel,
   settings = DEFAULT_GANTT_SETTINGS,
   scrollToToday,
+  focusDate,
   calendar,
   dayWidthOverride,
   onDayWidthChange,
@@ -336,7 +340,7 @@ export const GanttChart: React.FC<IGanttChartProps> = ({
   );
 
   const getWeekLabel = (weekDate: Date): string => {
-    if (settings.weekLabel === 'dates') return format(weekDate, 'MMM d');
+    if (settings.weekLabel === 'dates') return formatShortDate(weekDate);
     if (settings.weekLabel === 'project') {
       const diff = differenceInCalendarDays(weekDate, projectWeekStart);
       // The BUFFER_DAYS lead-in before the earliest task falls before week 1;
@@ -523,8 +527,11 @@ export const GanttChart: React.FC<IGanttChartProps> = ({
     const isToday = scrollToToday || prevScrollToToday.current;
     prevScrollToToday.current = scrollToToday;
 
+    const focus = parseDateOnly(focusDate);
     let scrollX: number;
-    if (isToday) {
+    if (focus && !isToday) {
+      scrollX = Math.max(0, dateToX(focus) + dayWidth / 2 - el.clientWidth / 2);
+    } else if (isToday) {
       scrollX = Math.max(0, dateToX(today) - 200);
     } else {
       const earliest = tasks.reduce<Date | null>((acc, t) => {
@@ -544,7 +551,7 @@ export const GanttChart: React.FC<IGanttChartProps> = ({
     if (headerScrollRef.current) headerScrollRef.current.scrollLeft = scrollX;
     updateView();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [scrollKey, scrollToToday]);
+  }, [scrollKey, scrollToToday, focusDate]);
 
   // Fit the whole project into the viewport (Toolbar "Fit").
   React.useEffect(() => {
@@ -709,8 +716,8 @@ export const GanttChart: React.FC<IGanttChartProps> = ({
         L.onTaskUpdate(task.id, { startDate: newStart, dueDate: newDue }, { cascade: true });
         setAnnounce(formatString(strings.Gantt_KeyboardMoveAnnouncement, {
           taskTitle: task.title,
-          startDate: formatDateOnly(newStart, 'MMM d, yyyy'),
-          dueDate: formatDateOnly(newDue, 'MMM d, yyyy'),
+          startDate: formatDisplayDate(newStart),
+          dueDate: formatDisplayDate(newDue),
         }));
       },
       onHover: (task, x, y) => {
@@ -775,8 +782,8 @@ export const GanttChart: React.FC<IGanttChartProps> = ({
     };
 
     const rangeLabel = (s: Date, e: Date): string => formatString(strings.Gantt_DragLabel, {
-      start: format(s, 'MMM d'),
-      end: format(e, 'MMM d'),
+      start: formatShortDate(s),
+      end: formatShortDate(e),
       days: differenceInCalendarDays(e, s) + 1,
     });
 
@@ -859,7 +866,7 @@ export const GanttChart: React.FC<IGanttChartProps> = ({
         setDragOffsets(next);
       }
       const shown = result || { start: ds.origStartDate, end: ds.origEndDate };
-      setLabel(task && task.isMilestone ? format(shown.start, 'MMM d, yyyy') : rangeLabel(shown.start, shown.end), clientX, clientY);
+      setLabel(task && task.isMilestone ? formatFullDate(shown.start) : rangeLabel(shown.start, shown.end), clientX, clientY);
     };
 
     const finish = (commit: boolean): void => {

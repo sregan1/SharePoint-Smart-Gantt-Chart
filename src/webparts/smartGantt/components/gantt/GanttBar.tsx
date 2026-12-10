@@ -1,6 +1,6 @@
 import * as React from 'react';
 import { ITask } from '../../models';
-import { formatDateOnly, dateToDateOnlyString } from '../../utils/dateUtils';
+import { dateToDateOnlyString, formatDisplayDate } from '../../utils/dateUtils';
 import * as strings from 'SmartGanttWebPartStrings';
 import { formatString } from '../localeUtils';
 import {
@@ -82,7 +82,7 @@ const GanttBarComponent: React.FC<IGanttBarProps> = ({
     const dateIso = task.startDate || task.dueDate;
     const ariaLabel = formatString(strings.Gantt_MilestoneAriaLabel, {
       taskTitle: task.title,
-      date: formatDateOnly(dateIso, 'MMM d, yyyy'),
+      date: formatDisplayDate(dateIso),
     });
     return (
       <>
@@ -130,8 +130,8 @@ const GanttBarComponent: React.FC<IGanttBarProps> = ({
   const progressFill = flat ? color : `url(#${uid}-grad-${colorId(color)})`;
   const ariaLabel = formatString(strings.Gantt_BarAriaLabel, {
     taskTitle: task.title,
-    startDate: formatDateOnly(task.startDate || dateToDateOnlyString(new Date()), 'MMM d, yyyy'),
-    dueDate: formatDateOnly(task.dueDate, 'MMM d, yyyy'),
+    startDate: formatDisplayDate(task.startDate || dateToDateOnlyString(new Date())),
+    dueDate: formatDisplayDate(task.dueDate),
     percent: task.percentComplete,
   });
   const connectorX = x + barWidth + 8;

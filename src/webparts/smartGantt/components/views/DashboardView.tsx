@@ -7,7 +7,7 @@ import {
   STATUS_COLORS, STATUS_LIGHT_COLORS, PRIORITY_COLORS, phaseColor,
   PROJECT_STATUS_COLORS, PROJECT_STATUS_LIGHT_COLORS,
 } from '../../models';
-import { parseDateOnly, formatDateOnly, todayLocalMidnight, dateToDateOnlyString } from '../../utils/dateUtils';
+import { parseDateOnly, todayLocalMidnight, dateToDateOnlyString, formatDisplayDayMonth } from '../../utils/dateUtils';
 import { computeCriticalPath } from '../../utils/scheduleUtils';
 import { getStatusLabel, getPriorityLabel, getProjectStatusLabel, initials, stringToColor } from '../../utils/taskDisplayUtils';
 import { onActivate } from '../common/a11y';
@@ -24,7 +24,7 @@ interface IDashboardViewProps {
 }
 
 function fmtDate(s: string): string {
-  return formatDateOnly(s, 'MMM d');
+  return formatDisplayDayMonth(s);
 }
 
 // Modified/Created are real timestamps (not schedule dates) — parse directly.
@@ -219,8 +219,8 @@ const BurndownChart: React.FC<{ data: IBurndownData; color: string }> = ({ data,
           </g>
         ))}
         {/* X labels */}
-        <text x={CH_L} y={CH_H - 8} fontSize={10} textAnchor="start" style={{ fill: 'var(--neutralSecondary, #605E5C)' }}>{formatDateOnly(dateToDateOnlyString(start), 'MMM d')}</text>
-        <text x={CH_W - CH_R} y={CH_H - 8} fontSize={10} textAnchor="end" style={{ fill: 'var(--neutralSecondary, #605E5C)' }}>{formatDateOnly(dateToDateOnlyString(end), 'MMM d')}</text>
+        <text x={CH_L} y={CH_H - 8} fontSize={10} textAnchor="start" style={{ fill: 'var(--neutralSecondary, #605E5C)' }}>{formatDisplayDayMonth(dateToDateOnlyString(start))}</text>
+        <text x={CH_W - CH_R} y={CH_H - 8} fontSize={10} textAnchor="end" style={{ fill: 'var(--neutralSecondary, #605E5C)' }}>{formatDisplayDayMonth(dateToDateOnlyString(end))}</text>
         {/* Today marker */}
         {todayInRange && (
           <line x1={x(today)} x2={x(today)} y1={CH_T} y2={CH_H - CH_B} stroke="#D13438" strokeWidth={1} strokeDasharray="2 3" />

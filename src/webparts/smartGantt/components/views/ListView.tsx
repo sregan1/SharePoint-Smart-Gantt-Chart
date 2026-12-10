@@ -7,7 +7,7 @@ import {
   TASK_STATUS_OPTIONS, TASK_PRIORITY_OPTIONS,
 } from '../../models';
 import { computeTaskHealth, hasDependencyViolation } from '../../utils/healthUtils';
-import { formatDateOnly, parseDateOnly, toDateOnly } from '../../utils/dateUtils';
+import { parseDateOnly, toDateOnly, formatDisplayDate } from '../../utils/dateUtils';
 import { isWorkingDay } from '../../utils/scheduleUtils';
 import { isOverdue, initials, stringToColor, getStatusLabel, getPriorityLabel } from '../../utils/taskDisplayUtils';
 import { canReorderOnto } from '../../utils/reorderUtils';
@@ -582,7 +582,7 @@ export const ListView: React.FC<IListViewProps> = ({
                       className={`${styles.dateCell} ${isNonWorking(task.startDate) ? styles.nonWorking : ''}`}
                       title={isNonWorking(task.startDate) ? strings.View_List_NonWorkingDay : undefined}
                     >
-                      {formatDateOnly(task.startDate, 'MMM d, yyyy')}
+                      {formatDisplayDate(task.startDate)}
                     </span>
                   </td>
 
@@ -592,7 +592,7 @@ export const ListView: React.FC<IListViewProps> = ({
                       className={`${styles.dateCell} ${overdue ? styles.overdue : ''} ${isNonWorking(task.dueDate) ? styles.nonWorking : ''}`}
                       title={isNonWorking(task.dueDate) ? strings.View_List_NonWorkingDay : undefined}
                     >
-                      {formatDateOnly(task.dueDate, 'MMM d, yyyy')}
+                      {formatDisplayDate(task.dueDate)}
                       {overdue && ' ⚠'}
                     </span>
                   </td>

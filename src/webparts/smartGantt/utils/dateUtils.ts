@@ -1,4 +1,5 @@
 import { format } from 'date-fns';
+import { formatDataDate, formatFullDate, formatShortDate } from './dateFormat';
 
 // Schedule dates (task/project start and due) are calendar days, not instants.
 // SharePoint stores them as DateTimes at 10:00 UTC (legacy: UTC midnight); the service layer normalizes
@@ -48,6 +49,24 @@ export function formatDateOnly(value: string | null | undefined, fmt: string, fa
 }
 
 /** Convert a local Date back to the canonical 'YYYY-MM-DD' form. */
+/** A date-only string in the configured display style (with year). */
+export function formatDisplayDate(value: string | null | undefined, fallback = '—'): string {
+  const d = parseDateOnly(value);
+  return d ? formatFullDate(d) : fallback;
+}
+
+/** A date-only string for spreadsheet exports (see formatDataDate). */
+export function formatDataDateOnly(value: string | null | undefined, fallback = ''): string {
+  const d = parseDateOnly(value);
+  return d ? formatDataDate(d) : fallback;
+}
+
+/** A date-only string in the configured display style, without the year. */
+export function formatDisplayDayMonth(value: string | null | undefined, fallback = '—'): string {
+  const d = parseDateOnly(value);
+  return d ? formatShortDate(d) : fallback;
+}
+
 export function dateToDateOnlyString(d: Date): string {
   return format(d, 'yyyy-MM-dd');
 }

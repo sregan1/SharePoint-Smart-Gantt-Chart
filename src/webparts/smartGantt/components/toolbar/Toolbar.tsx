@@ -65,6 +65,8 @@ interface IToolbarProps {
   canRedo: boolean;
   onPortfolioExportExcel: () => void;
   onPortfolioExportPowerPoint: () => void;
+  onPortfolioExportImage: () => void;
+  onPortfolioPrint: () => void;
   onOpenSettings: () => void;
   showSettings: boolean;
   taskFilter: ITaskFilter;
@@ -110,6 +112,8 @@ const ToolbarComponent: React.FC<IToolbarProps> = ({
   canRedo,
   onPortfolioExportExcel,
   onPortfolioExportPowerPoint,
+  onPortfolioExportImage,
+  onPortfolioPrint,
   onOpenSettings,
   showSettings,
   taskFilter,
@@ -294,6 +298,12 @@ const ToolbarComponent: React.FC<IToolbarProps> = ({
                     </CalloutMenuItem>
                     <CalloutMenuItem className={styles.calloutItem} onClick={() => { setMoreCalloutVisible(false); onPortfolioExportPowerPoint(); }}>
                       {strings.Toolbar_ExportToPowerPoint}
+                    </CalloutMenuItem>
+                    <CalloutMenuItem className={styles.calloutItem} onClick={() => { setMoreCalloutVisible(false); onPortfolioExportImage(); }}>
+                      {strings.Toolbar_ExportAsImage}
+                    </CalloutMenuItem>
+                    <CalloutMenuItem className={styles.calloutItem} onClick={() => { setMoreCalloutVisible(false); onPortfolioPrint(); }}>
+                      {strings.Toolbar_Print}
                     </CalloutMenuItem>
                   </div>
                 </Callout>

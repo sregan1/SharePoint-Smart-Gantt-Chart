@@ -20,13 +20,24 @@ import '@pnp/sp/views';
 import SmartGantt from './components/SmartGantt';
 import { ISmartGanttProps } from './components/SmartGantt';
 import { SharePointService } from './services/SharePointService';
-import { IWorkingCalendar, DEFAULT_WORKING_CALENDAR, ViewMode, ZoomLevel } from './models';
+import {
+  IWorkingCalendar, DEFAULT_WORKING_CALENDAR, IGanttDisplaySettings, GanttColorBy, GanttHeaderTheme, GanttBarStyle, ViewMode, ZoomLevel,
+} from './models';
+import { DATE_FORMAT_KEYS, normalizeDateFormat, setDateFormat } from './utils/dateFormat';
 import * as strings from 'SmartGanttWebPartStrings';
 
 export interface ISmartGanttWebPartProps {
   title: string;
   defaultView?: ViewMode;
   defaultZoom?: ZoomLevel;
+  /** Portfolio layout until the viewer picks one. */
+  defaultPortfolioLayout?: 'cards' | 'timeline';
+  /** Starting Gantt display options for viewers who haven't customized them. */
+  defaultColorBy?: GanttColorBy;
+  defaultHeaderTheme?: GanttHeaderTheme;
+  defaultBarStyle?: GanttBarStyle;
+  /** How dates are written everywhere (see utils/dateFormat). */
+  dateFormat?: string;
   /** One toggle per weekday, 0 = Sunday … 6 = Saturday; undefined = default (Mon-Fri). */
   workDay0?: boolean;
   workDay1?: boolean;
@@ -37,6 +48,18 @@ export interface ISmartGanttWebPartProps {
   workDay6?: boolean;
   /** Non-working dates, one per line (yyyy-MM-dd; parsed leniently). */
   holidays?: string;
+}
+
+// Property-pane label for a date format; the examples use a fixed date so they are identical in every language.
+function dateFormatLabel(key: string): string {
+  switch (key) {
+    case 'mdy-text': return 'Jan 5, 2026';
+    case 'dmy-text': return '5 Jan 2026';
+    case 'mdy': return '01/05/2026 (MM/DD/YYYY)';
+    case 'dmy': return '05/01/2026 (DD/MM/YYYY)';
+    case 'ymd': return '2026-01-05 (YYYY-MM-DD)';
+    default: return strings.Svc_PP_DateFormatSite;
+  }
 }
 
 // Lenient holiday parsing: any separator, y-M-d with - / or ., 1-2 digit month/day.
@@ -82,16 +105,35 @@ export default class SmartGanttWebPart extends BaseClientSideWebPart<ISmartGantt
     return this.calendarCache.value;
   }
 
+  // Admin defaults for the Gantt display options. Identity is kept stable while unchanged.
+  private ganttDefaultsCache: { key: string; value: Partial<IGanttDisplaySettings> } | null = null;
+  private getGanttDefaults(): Partial<IGanttDisplaySettings> {
+    const p = this.properties;
+    const value: Partial<IGanttDisplaySettings> = {};
+    if (p.defaultColorBy) value.colorBy = p.defaultColorBy;
+    if (p.defaultHeaderTheme) value.headerTheme = p.defaultHeaderTheme;
+    if (p.defaultBarStyle) value.barStyle = p.defaultBarStyle;
+    const key = JSON.stringify(value);
+    if (!this.ganttDefaultsCache || this.ganttDefaultsCache.key !== key) this.ganttDefaultsCache = { key, value };
+    return this.ganttDefaultsCache.value;
+  }
+
   public render(): void {
     // SPFx can call render (e.g. via a theme change) before onInit has finished;
     // this.properties and this.context aren't safe to read until then.
     if (!this.spService) return;
+    const dateFormat = normalizeDateFormat(this.properties.dateFormat);
+    setDateFormat(dateFormat);
     const element: React.ReactElement<ISmartGanttProps> = React.createElement(SmartGantt, {
+      // Remount when the date format changes so every memoized view picks it up.
+      key: dateFormat,
       title: this.properties.title || strings.WebPart_DefaultTitle,
       spService: this.spService,
       context: this.context,
       defaultView: this.properties.defaultView,
       defaultZoom: this.properties.defaultZoom,
+      defaultPortfolioLayout: this.properties.defaultPortfolioLayout,
+      defaultGanttSettings: this.getGanttDefaults(),
       workingCalendar: this.getWorkingCalendar(),
     });
     ReactDom.render(element, this.domElement);
@@ -163,6 +205,14 @@ export default class SmartGanttWebPart extends BaseClientSideWebPart<ISmartGantt
                     { key: 'portfolio', text: strings.Svc_PP_ViewPortfolio },
                   ],
                 }),
+                PropertyPaneDropdown('defaultPortfolioLayout', {
+                  label: strings.Svc_PP_DefaultPortfolioLayout,
+                  selectedKey: this.properties.defaultPortfolioLayout || 'cards',
+                  options: [
+                    { key: 'cards', text: strings.View_Portfolio_ViewCards },
+                    { key: 'timeline', text: strings.View_Portfolio_ViewTimeline },
+                  ],
+                }),
                 PropertyPaneDropdown('defaultZoom', {
                   label: strings.Svc_PP_DefaultZoom,
                   selectedKey: this.properties.defaultZoom || 'week',
@@ -172,6 +222,45 @@ export default class SmartGanttWebPart extends BaseClientSideWebPart<ISmartGantt
                     { key: 'month', text: strings.Svc_PP_ZoomMonth },
                     { key: 'quarter', text: strings.Svc_PP_ZoomQuarter },
                   ],
+                }),
+              ],
+            },
+            {
+              groupName: strings.Svc_PP_AppearanceGroup,
+              groupFields: [
+                PropertyPaneDropdown('defaultColorBy', {
+                  label: strings.Svc_PP_DefaultColorBy,
+                  selectedKey: this.properties.defaultColorBy || 'phase',
+                  options: [
+                    { key: 'status', text: strings.GanttSettings_ByStatus },
+                    { key: 'priority', text: strings.GanttSettings_ByPriority },
+                    { key: 'phase', text: strings.GanttSettings_ByPhase },
+                    { key: 'health', text: strings.GanttSettings_ByHealth },
+                  ],
+                }),
+                PropertyPaneDropdown('defaultHeaderTheme', {
+                  label: strings.Svc_PP_DefaultHeaderColor,
+                  selectedKey: this.properties.defaultHeaderTheme || 'dark',
+                  options: [
+                    { key: 'dark', text: strings.GanttSettings_ThemeDark },
+                    { key: 'navy', text: strings.GanttSettings_ThemeNavy },
+                    { key: 'teal', text: strings.GanttSettings_ThemeTeal },
+                    { key: 'purple', text: strings.GanttSettings_ThemePurple },
+                    { key: 'light', text: strings.GanttSettings_ThemeLight },
+                  ],
+                }),
+                PropertyPaneDropdown('defaultBarStyle', {
+                  label: strings.Svc_PP_DefaultBarStyle,
+                  selectedKey: this.properties.defaultBarStyle || 'gradient',
+                  options: [
+                    { key: 'gradient', text: strings.GanttSettings_BarStyleGradient },
+                    { key: 'flat', text: strings.GanttSettings_BarStyleFlat },
+                  ],
+                }),
+                PropertyPaneDropdown('dateFormat', {
+                  label: strings.Svc_PP_DateFormat,
+                  selectedKey: normalizeDateFormat(this.properties.dateFormat),
+                  options: DATE_FORMAT_KEYS.map(k => ({ key: k, text: dateFormatLabel(k) })),
                 }),
               ],
             },

@@ -8,9 +8,9 @@ import '@pnp/sp/views';
 import '@pnp/sp/batching';
 import '@pnp/sp/profiles';
 import * as strings from 'SmartGanttWebPartStrings';
-import { IDependencyLink, IPortfolioMilestone, IProject, ITask, IProjectTaskStats, ProjectStatus, TaskPriority, TaskStatus } from '../models';
-import { computeTaskHealth, computeProjectHealth } from '../utils/healthUtils';
+import { IDependencyLink, IProject, ITask, IProjectTaskStats, ProjectStatus, TaskPriority, TaskStatus } from '../models';
 import { toDateOnly } from '../utils/dateUtils';
+import { buildProjectTaskStats, emptyProjectStats } from '../utils/projectStats';
 import { decodeHtmlEntities } from '../utils/textUtils';
 import { parseDependencies, serializeDependencies } from '../utils/dependencyUtils';
 import { withRetry, runLimited } from '../utils/retryUtils';
@@ -493,21 +493,7 @@ export class SharePointService {
   }
 
   private async _loadProjectTaskStats(project: IProject): Promise<IProjectTaskStats> {
-    const empty: IProjectTaskStats = {
-      listName: project.listName,
-      totalTasks: 0,
-      byStatus: { 'Not Started': 0, 'In Progress': 0, 'Completed': 0, 'On Hold': 0, 'Cancelled': 0 },
-      overallPct: 0,
-      health: 'on-track',
-      overdueCount: 0,
-      atRiskCount: 0,
-      inProgressCount: 0,
-      completedCount: 0,
-      milestoneCount: 0,
-      milestones: [],
-      earliestStart: project.startDate || '',
-      latestDue: project.dueDate || '',
-    };
+    const empty = emptyProjectStats(project);
 
     try {
       // Only the columns the stats need, in large pages (fewer round trips).
@@ -534,46 +520,7 @@ export class SharePointService {
         phase: '', created: '', modified: '',
       }));
 
-      const today = new Date();
-      const byStatus = { 'Not Started': 0, 'In Progress': 0, 'Completed': 0, 'On Hold': 0, 'Cancelled': 0 } as Record<TaskStatus, number>;
-      let totalPct = 0;
-      let overdueCount = 0;
-      let atRiskCount = 0;
-      let milestoneCount = 0;
-      const milestones: IPortfolioMilestone[] = [];
-      let earliestStart = '';
-      let latestDue = '';
-
-      for (const task of tasks) {
-        byStatus[task.status] = (byStatus[task.status] || 0) + 1;
-        totalPct += task.percentComplete;
-        if (task.isMilestone) {
-          milestoneCount++;
-          const date = task.dueDate || task.startDate;
-          if (date) milestones.push({ title: task.title, date, done: task.status === 'Completed' });
-        }
-        if (task.startDate && (!earliestStart || task.startDate < earliestStart)) earliestStart = task.startDate;
-        if (task.dueDate && (!latestDue || task.dueDate > latestDue)) latestDue = task.dueDate;
-        const h = computeTaskHealth(task, today);
-        if (h === 'overdue') overdueCount++;
-        if (h === 'at-risk') atRiskCount++;
-      }
-
-      return {
-        listName: project.listName,
-        totalTasks: tasks.length,
-        byStatus,
-        overallPct: Math.round(totalPct / tasks.length),
-        health: computeProjectHealth(tasks, project, today),
-        overdueCount,
-        atRiskCount,
-        inProgressCount: byStatus['In Progress'],
-        completedCount: byStatus['Completed'],
-        milestoneCount,
-        milestones: milestones.sort((a, b) => a.date.localeCompare(b.date)),
-        earliestStart: earliestStart || project.startDate || '',
-        latestDue: latestDue || project.dueDate || '',
-      };
+      return buildProjectTaskStats(project, tasks, new Date());
     } catch (e) {
       // A genuinely missing list (project registry entry outlived its task
       // list) really is an empty/on-track project. Anything else — 403,

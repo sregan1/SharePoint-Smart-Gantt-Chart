@@ -688,6 +688,18 @@ declare interface ISmartGanttWebPartStrings {
   View_Portfolio_ProjectCountOne: string;
   View_Portfolio_SearchAriaLabel: string;
   View_Portfolio_SearchPlaceholder: string;
+  View_Portfolio_ViewCards: string;
+  View_Portfolio_ViewTimeline: string;
+  View_Portfolio_ViewToggleAriaLabel: string;
+  Portfolio_SortStart: string;
+  Portfolio_Timeline_ProjectColumn: string;
+  Portfolio_Timeline_NoDates: string;
+  Portfolio_Timeline_RowAriaLabel: string;
+  Portfolio_Timeline_RowTooltip: string;
+  Portfolio_Timeline_MilestoneTooltip: string;
+  Portfolio_Timeline_MilestoneLegend: string;
+  Portfolio_Timeline_MilestoneDoneLegend: string;
+  Portfolio_Timeline_NoStats: string;
   Import_Panel_CopyDetails: string;
   Import_Panel_Copied: string;
 }

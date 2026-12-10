@@ -8,7 +8,7 @@ import '@pnp/sp/views';
 import '@pnp/sp/batching';
 import '@pnp/sp/profiles';
 import * as strings from 'SmartGanttWebPartStrings';
-import { IDependencyLink, IProject, ITask, IProjectTaskStats, ProjectStatus, TaskPriority, TaskStatus } from '../models';
+import { IDependencyLink, IPortfolioMilestone, IProject, ITask, IProjectTaskStats, ProjectStatus, TaskPriority, TaskStatus } from '../models';
 import { computeTaskHealth, computeProjectHealth } from '../utils/healthUtils';
 import { toDateOnly } from '../utils/dateUtils';
 import { decodeHtmlEntities } from '../utils/textUtils';
@@ -504,6 +504,7 @@ export class SharePointService {
       inProgressCount: 0,
       completedCount: 0,
       milestoneCount: 0,
+      milestones: [],
       earliestStart: project.startDate || '',
       latestDue: project.dueDate || '',
     };
@@ -512,14 +513,14 @@ export class SharePointService {
       // Only the columns the stats need, in large pages (fewer round trips).
       const items = await withRetry(() => this.sp.web.lists
         .getByTitle(project.listName)
-        .items.select('Status', 'Priority', 'PercentComplete', 'StartDate', 'DueDate', 'IsMilestone')
+        .items.select('Title', 'Status', 'Priority', 'PercentComplete', 'StartDate', 'DueDate', 'IsMilestone')
         .getAll(2000));
 
       if (items.length === 0) return empty;
 
       const tasks: ITask[] = items.map(item => ({
         id: 0,
-        title: '',
+        title: item.Title || '',
         description: '',
         startDate: toDateOnly(item.StartDate),
         dueDate: toDateOnly(item.DueDate),
@@ -539,13 +540,18 @@ export class SharePointService {
       let overdueCount = 0;
       let atRiskCount = 0;
       let milestoneCount = 0;
+      const milestones: IPortfolioMilestone[] = [];
       let earliestStart = '';
       let latestDue = '';
 
       for (const task of tasks) {
         byStatus[task.status] = (byStatus[task.status] || 0) + 1;
         totalPct += task.percentComplete;
-        if (task.isMilestone) milestoneCount++;
+        if (task.isMilestone) {
+          milestoneCount++;
+          const date = task.dueDate || task.startDate;
+          if (date) milestones.push({ title: task.title, date, done: task.status === 'Completed' });
+        }
         if (task.startDate && (!earliestStart || task.startDate < earliestStart)) earliestStart = task.startDate;
         if (task.dueDate && (!latestDue || task.dueDate > latestDue)) latestDue = task.dueDate;
         const h = computeTaskHealth(task, today);
@@ -564,6 +570,7 @@ export class SharePointService {
         inProgressCount: byStatus['In Progress'],
         completedCount: byStatus['Completed'],
         milestoneCount,
+        milestones: milestones.sort((a, b) => a.date.localeCompare(b.date)),
         earliestStart: earliestStart || project.startDate || '',
         latestDue: latestDue || project.dueDate || '',
       };

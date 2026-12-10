@@ -140,6 +140,14 @@ export type ZoomLevel = 'day' | 'week' | 'month' | 'quarter';
 export type TaskHealth = 'complete' | 'on-track' | 'at-risk' | 'overdue';
 export type ProjectHealth = 'complete' | 'on-track' | 'at-risk' | 'overdue';
 
+/** A milestone task as shown on the portfolio timeline. */
+export interface IPortfolioMilestone {
+  title: string;
+  /** yyyy-MM-dd (the milestone's due date, falling back to its start date). */
+  date: string;
+  done: boolean;
+}
+
 export interface IProjectTaskStats {
   listName: string;
   totalTasks: number;
@@ -151,6 +159,8 @@ export interface IProjectTaskStats {
   inProgressCount: number;
   completedCount: number;
   milestoneCount: number;
+  /** Dated milestones, soonest first, for the portfolio timeline. */
+  milestones: IPortfolioMilestone[];
   earliestStart: string;
   latestDue: string;
   /** Stats could not be loaded (permissions/throttling/network) — render as

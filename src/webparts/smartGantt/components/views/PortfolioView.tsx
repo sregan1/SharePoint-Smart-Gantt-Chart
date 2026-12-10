@@ -11,6 +11,7 @@ import { getProjectStatusLabel } from '../../utils/taskDisplayUtils';
 import { onActivate } from '../common/a11y';
 import { readStored, writeStored } from '../common/storage';
 import { SHARED_VIEW_CSS } from '../common/theme';
+import { PortfolioTimeline } from './PortfolioTimeline';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -26,15 +27,17 @@ export interface IPortfolioViewProps {
   calendar?: IWorkingCalendar;
 }
 
-type SortKey = 'name' | 'health' | 'status' | 'completion';
+type SortKey = 'name' | 'health' | 'status' | 'completion' | 'start';
+type Layout = 'cards' | 'timeline';
 
 const HEALTH_ORDER: Record<ProjectHealth, number> = { overdue: 0, 'at-risk': 1, 'on-track': 2, complete: 3 };
 
 const PREFS_KEY = 'sg.portfolio.prefs';
-const SORT_KEYS: SortKey[] = ['name', 'health', 'status', 'completion'];
+const SORT_KEYS: SortKey[] = ['name', 'health', 'status', 'completion', 'start'];
 
 interface IPortfolioPrefs {
   sortKey: SortKey;
+  layout: Layout;
   hideDone: boolean;
   search: string;
 }
@@ -278,11 +281,12 @@ export const PortfolioView: React.FC<IPortfolioViewProps> = ({
     const stored = readStored<Partial<IPortfolioPrefs>>(PREFS_KEY, {});
     return {
       sortKey: stored.sortKey && SORT_KEYS.indexOf(stored.sortKey) !== -1 ? stored.sortKey : 'name',
+      layout: stored.layout === 'timeline' ? 'timeline' : 'cards',
       hideDone: !!stored.hideDone,
       search: typeof stored.search === 'string' ? stored.search : '',
     };
   });
-  const { sortKey, hideDone, search } = prefs;
+  const { sortKey, layout, hideDone, search } = prefs;
   const updatePrefs = (patch: Partial<IPortfolioPrefs>): void => {
     setPrefs(prev => {
       const next = { ...prev, ...patch };
@@ -322,6 +326,14 @@ export const PortfolioView: React.FC<IPortfolioViewProps> = ({
         return list.sort((a, b) =>
           PROJECT_STATUS_OPTIONS.indexOf(a.status) - PROJECT_STATUS_OPTIONS.indexOf(b.status)
           || a.title.localeCompare(b.title));
+      case 'start':
+        // Projects without dates sort last.
+        return list.sort((a, b) => {
+          const sa = statsMap?.get(a.id)?.earliestStart || a.startDate || '';
+          const sb = statsMap?.get(b.id)?.earliestStart || b.startDate || '';
+          if (!sa !== !sb) return sa ? -1 : 1;
+          return sa.localeCompare(sb) || a.title.localeCompare(b.title);
+        });
       case 'completion': {
         return list.sort((a, b) => {
           const pa = statsMap?.get(a.id)?.overallPct ?? 0;
@@ -353,6 +365,7 @@ export const PortfolioView: React.FC<IPortfolioViewProps> = ({
     { id: 'health', label: strings.Portfolio_SortHealth },
     { id: 'status', label: strings.Portfolio_SortStatus },
     { id: 'completion', label: strings.Portfolio_SortCompletion },
+    { id: 'start', label: strings.Portfolio_SortStart },
   ];
 
   return (
@@ -392,6 +405,34 @@ export const PortfolioView: React.FC<IPortfolioViewProps> = ({
         )}
 
         <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+          <div role="group" aria-label={strings.View_Portfolio_ViewToggleAriaLabel} style={{ display: 'flex' }}>
+            {([
+              { id: 'cards' as Layout, label: strings.View_Portfolio_ViewCards },
+              { id: 'timeline' as Layout, label: strings.View_Portfolio_ViewTimeline },
+            ]).map((o, i) => (
+              <button
+                key={o.id}
+                onClick={() => updatePrefs({ layout: o.id })}
+                aria-pressed={layout === o.id}
+                style={{
+                  padding: '4px 10px',
+                  borderRadius: i === 0 ? '4px 0 0 4px' : '0 4px 4px 0',
+                  marginLeft: i === 0 ? 0 : -1,
+                  border: '1px solid',
+                  borderColor: layout === o.id ? 'var(--themePrimary, #0078D4)' : 'var(--neutralQuaternary, #C8C6C4)',
+                  background: layout === o.id ? 'var(--themeLighterAlt, #EFF6FC)' : 'var(--white, #fff)',
+                  color: layout === o.id ? 'var(--themePrimary, #0078D4)' : 'var(--neutralPrimary, #323130)',
+                  fontSize: 12,
+                  fontWeight: layout === o.id ? 600 : 400,
+                  cursor: 'pointer',
+                  position: 'relative',
+                  zIndex: layout === o.id ? 1 : 0,
+                }}
+              >
+                {o.label}
+              </button>
+            ))}
+          </div>
           <input
             type="search"
             value={search}
@@ -491,7 +532,15 @@ export const PortfolioView: React.FC<IPortfolioViewProps> = ({
           </div>
         )}
 
-        {filteredProjects.length > 0 && (
+        {filteredProjects.length > 0 && layout === 'timeline' && (
+          <PortfolioTimeline
+            projects={sortedProjects}
+            statsMap={statsMap}
+            onSelectProject={onSelectProject}
+          />
+        )}
+
+        {filteredProjects.length > 0 && layout === 'cards' && (
           <div style={{
             display: 'grid',
             gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))',
